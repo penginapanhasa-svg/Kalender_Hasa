@@ -42,7 +42,7 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
 }
 
 .brand { display: flex; align-items: center; padding: 0 9px; }
-.brand-logo { display: block; width: 180px; height: 70px; object-fit: cover; }
+.brand-logo { display: block; width: 180px; height: 70px; object-fit: contain; }
 .sidebar-section-label { margin: 53px 10px 12px; color: #9aa39f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 .side-nav { display: grid; gap: 5px; }
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 0 11px; border-radius: 8px; color: #7d8782; font-size: 12px; font-weight: 600; }

@@ -132,7 +132,7 @@ function renderCalendar() {
 
     const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
     const summary = record
-      ? `<span class="day-summary"><span class="day-occupancy">${formatNumber(availableRooms)}/${formatNumber(record.totalCapacity)} kosong</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
+      ? `<span class="day-summary"><span class="day-occupancy">${formatNumber(availableRooms)}/${formatNumber(record.totalCapacity)} tersedia</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
       : '<span class="day-summary"><span class="day-occupancy">Tidak ada data</span></span>';
     const label = record
       ? `${fullDateFormatter.format(date)}: ${availableRooms} dari ${record.totalCapacity} kamar tersedia`
