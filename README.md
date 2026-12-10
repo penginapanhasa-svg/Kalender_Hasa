@@ -22,8 +22,11 @@ npx vercel dev
 ## Deploy ke GitHub dan Vercel
 
 1. Unggah file project ini ke repository GitHub.
-2. Impor repository tersebut di Vercel. Gunakan pengaturan default; tidak perlu build command atau environment variable.
-3. Deploy. Vercel menyajikan halaman kalender dan endpoint serverless baca-saja `/api/calendar`.
+2. Impor repository tersebut di Vercel. Gunakan pengaturan default; tidak perlu build command.
+3. Buat database Redis dari integrasi Upstash di Vercel, lalu atur `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` sebagai environment variables project. Jangan commit nilai rahasia ini.
+4. Deploy. Vercel menyajikan halaman kalender, endpoint serverless baca-saja `/api/calendar`, dan penghitung kunjungan `/api/visitors`.
+
+Penghitung di pojok kanan atas mencatat setiap pemuatan halaman, termasuk refresh, ke satu counter bersama per hari berdasarkan zona waktu Singkawang (Asia/Pontianak). Tanpa konfigurasi Upstash, angka akan ditampilkan sebagai tidak tersedia. Server pengembangan Python lokal tidak menyimpan counter bersama.
 
 API membaca kolom `kamar`, `Check_in`, `Check_out`, dan label kamar (`label_kalender` atau `label_kalendar`) dari tab `Booking`. Jika label kamar tidak tersedia atau nilainya tidak dikenali, nilai `kamar` 5 dipetakan ke Deenaya dan 6 ke Almaheera. Tanggal menginap dihitung dari tanggal check-in hingga sebelum tanggal check-out. Kalender menandai tanggal check-out dengan ikon sapu sebagai pengingat kamar perlu dibersihkan/disiapkan. Nama tamu, nomor telepon, pembayaran, dan data kamar lain tidak dikirim ke aplikasi.
 

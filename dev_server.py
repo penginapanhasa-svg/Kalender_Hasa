@@ -122,6 +122,11 @@ class CalendarHandler(SimpleHTTPRequestHandler):
         self.send_json(200, {"records": records})
 
     def do_POST(self) -> None:
+        if urlsplit(self.path).path == "/api/visitors":
+            self.send_json(503, {
+                "error": "Penghitung pengunjung bersama hanya aktif di Vercel dengan konfigurasi Upstash.",
+            })
+            return
         self.send_json(405, {"error": "Metode tidak diizinkan."}, allow_get=True)
 
     def send_json(self, status: int, payload: dict[str, object], allow_get: bool = False) -> None:

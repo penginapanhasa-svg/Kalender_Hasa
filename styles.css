@@ -75,6 +75,7 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
 .breadcrumb { display: flex; align-items: center; gap: 10px; color: #9aa39f; font-size: 11px; }
 .breadcrumb strong { color: #4a5751; font-weight: 600; }
 .topbar-right { display: flex; align-items: center; gap: 12px; }
+.visitor-count { color: #52635a; font-size: 10px; font-weight: 600; white-space: nowrap; }
 .live-status { display: inline-flex; align-items: center; gap: 8px; color: #63716a; font-size: 10px; font-weight: 600; }
 .live-status span { width: 6px; height: 6px; }
 
@@ -220,6 +221,7 @@ h2, p { margin: 0; }
   .main-content { padding-right: 13px; padding-left: 13px; }
   .topbar { height: 54px; }
   .topbar-right { gap: 10px; }
+  .visitor-count { max-width: 116px; overflow: hidden; font-size: 8px; text-overflow: ellipsis; }
   .live-status { font-size: 0; gap: 0; }
   .live-status span { width: 7px; height: 7px; }
   .refresh-button { gap: 0; padding: 8px; }

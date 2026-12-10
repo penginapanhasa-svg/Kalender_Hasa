@@ -11,6 +11,7 @@ const fullDateFormatter = new Intl.DateTimeFormat("id-ID", {
 const elements = {
   monthLabel: document.querySelector("#month-label"),
   calendarGrid: document.querySelector("#calendar-grid"),
+  visitorCount: document.querySelector("#visitor-count"),
   loadState: document.querySelector("#load-state"),
   refreshButton: document.querySelector("#refresh-button"),
   lastUpdated: document.querySelector("#last-updated"),
@@ -58,6 +59,29 @@ function dateKey(date) {
 
 function formatNumber(value) {
   return Number.isFinite(value) ? new Intl.NumberFormat("id-ID").format(value) : "—";
+}
+
+async function loadTodayVisitorCount() {
+  try {
+    const response = await fetch("/api/visitors", {
+      method: "POST",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || `Server merespons ${response.status}.`);
+    }
+    if (!Number.isSafeInteger(result.count) || result.count < 1) {
+      throw new Error("Jumlah pengunjung yang diterima tidak valid.");
+    }
+
+    elements.visitorCount.textContent = `Pengunjung hari ini: ${formatNumber(result.count)}`;
+  } catch (error) {
+    console.error("Gagal memuat jumlah pengunjung hari ini:", error);
+    elements.visitorCount.textContent = "Pengunjung hari ini: —";
+    elements.visitorCount.title = "Jumlah pengunjung tidak dapat dimuat.";
+  }
 }
 
 function getLevel(rate) {
@@ -557,4 +581,5 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("online", loadData);
 
 loadData();
+loadTodayVisitorCount();
 startAutoRefresh();
