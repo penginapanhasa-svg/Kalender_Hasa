@@ -131,11 +131,14 @@ function renderCalendar() {
     if (record) classes.push(`level-${getLevel(record.totalOccupancy)}`);
 
     const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
+    const availabilityLabel = availableRooms === 0
+      ? "Kamar full"
+      : `Tersedia ${formatNumber(availableRooms)}`;
     const summary = record
-      ? `<span class="day-summary"><span class="day-occupancy">${formatNumber(availableRooms)}/${formatNumber(record.totalCapacity)} tersedia</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
+      ? `<span class="day-summary"><span class="day-occupancy">${availabilityLabel}</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
       : '<span class="day-summary"><span class="day-occupancy">Tidak ada data</span></span>';
     const label = record
-      ? `${fullDateFormatter.format(date)}: ${availableRooms} dari ${record.totalCapacity} kamar tersedia`
+      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}`
       : `${fullDateFormatter.format(date)}: tidak ada data`;
 
     cells.push(
