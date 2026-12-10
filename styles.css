@@ -73,15 +73,8 @@ h2, p { margin: 0; }
 .today-card { margin-bottom: 16px; padding: 16px 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .today-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .today-date { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 16px; font-weight: 700; letter-spacing: -.4px; }
-.today-available-summary { display: flex; align-items: baseline; gap: 7px; color: #78827e; font-size: 10px; }
-.today-available-summary strong { color: #2a715b; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 22px; }
-.today-room-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }
-.today-room { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid #edf0ee; border-radius: 7px; background: #fafcfb; }
-.today-room-name { color: #48564e; font-size: 10px; font-weight: 600; }
-.today-room .room-status { margin-left: auto; }
-.today-room-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; }
-.today-room-dot.almaheera { background: #d9a64f; }
-.today-room-dot.deenaya { background: #6991c5; }
+.today-available-summary { display: flex; align-items: center; color: #2a715b; font-size: 14px; white-space: nowrap; }
+.today-available-summary strong { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; }
 
 .calendar-layout { display: block; }
 .calendar-card { border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
@@ -123,9 +116,25 @@ h2, p { margin: 0; }
 .legend-dot.medium { background: #e3b15f; }
 .legend-dot.high { background: #df8370; }
 
-.room-status { padding: 4px 7px; border-radius: 5px; color: #438061 !important; font-size: 8px !important; }
-.room-status.available { background: #edf5ef; }
-.room-status.occupied { background: #fff3e1; color: #a77425 !important; }
+.booking-card { margin-top: 16px; padding: 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.booking-heading h2 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.5px; }
+.booking-heading p { margin-top: 5px; color: var(--muted); font-size: 10px; }
+.booking-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
+.booking-field { display: grid; min-width: 0; gap: 6px; color: #63716a; font-size: 10px; font-weight: 600; }
+.booking-field input, .booking-field select { width: 100%; min-width: 0; height: 38px; padding: 0 9px; border: 1px solid #e4e9e6; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; }
+.booking-field input:focus, .booking-field select:focus { outline: 2px solid #b6d6c3; outline-offset: 1px; }
+.booking-rate-note, .booking-disclaimer { margin-top: 11px; color: #7d8983; font-size: 9px; line-height: 1.6; }
+.booking-result { margin-top: 12px; padding: 12px; border-radius: 7px; background: #f7faf8; }
+.booking-status { color: #65736b; font-size: 10px; line-height: 1.5; }
+.booking-status.available { color: #2a715b; font-weight: 600; }
+.booking-status.unavailable, .booking-status.unknown { color: #9a5d4f; }
+.booking-details { display: grid; gap: 10px; margin-top: 10px; }
+.booking-details[hidden], .whatsapp-button[hidden] { display: none; }
+.booking-details > p { color: #78827e; font-size: 9px; line-height: 1.5; }
+.booking-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-top: 9px; border-top: 1px solid #e5ece7; color: #59665f; font-size: 10px; }
+.booking-total strong { color: #1d2925; font-size: 16px; }
+.whatsapp-button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; padding: 0 14px; border-radius: 6px; background: #268558; color: #fff; font-size: 10px; font-weight: 700; }
+.whatsapp-button:hover { background: #1f7049; }
 
 .load-state { margin-top: 12px; padding: 11px 13px; border: 1px solid #f0d7d1; border-radius: 7px; background: #fff8f6; color: #985b4e; font-size: 10px; }
 .load-state[hidden] { display: none; }
@@ -165,10 +174,8 @@ h2, p { margin: 0; }
   .today-card { padding: 13px 12px; }
   .today-card-heading { align-items: center; gap: 8px; }
   .today-date { font-size: 13px; }
-  .today-available-summary { display: grid; justify-items: end; gap: 0; font-size: 8px; white-space: nowrap; }
-  .today-available-summary strong { font-size: 20px; line-height: 1.1; }
-  .today-room-list { grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 10px; }
-  .today-room { padding: 8px 10px; }
+  .today-available-summary { font-size: 11px; }
+  .today-available-summary strong { font-size: 11px; }
   .calendar-card { padding: 14px 8px 11px; }
   .calendar-toolbar { margin-bottom: 13px; }
   .calendar-toolbar h2 { font-size: 15px; }
@@ -186,5 +193,10 @@ h2, p { margin: 0; }
   .legend-title { width: 100%; }
   .calendar-legend > span:not(.legend-title) { font-size: 7px; }
   .calendar-legend small { font-size: 6px; }
+  .booking-card { padding: 14px 12px; }
+  .booking-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .booking-field { font-size: 9px; }
+  .booking-field input, .booking-field select { height: 36px; padding: 0 6px; }
+  .booking-rate-note, .booking-disclaimer { font-size: 8px; }
   .page-footer { font-size: 7px; }
 }

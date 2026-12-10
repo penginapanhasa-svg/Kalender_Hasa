@@ -9,8 +9,8 @@
       content="Kalender ketersediaan harian kamar Almaheera dan Deenaya, terhubung ke Google Sheets."
     />
     <title>Penginapan Hasa — Kalender</title>
-    <link rel="stylesheet" href="./styles.css?v=5" />
-    <script src="./app.js?v=2" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=6" />
+    <script src="./app.js?v=3" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -66,20 +66,7 @@
               <h2 class="today-date" id="today-date">Memuat tanggal…</h2>
             </div>
             <div class="today-available-summary">
-              <strong id="today-available-count">—</strong>
-              <span>kamar tersedia</span>
-            </div>
-          </div>
-          <div class="today-room-list">
-            <div class="today-room">
-              <i class="today-room-dot almaheera" aria-hidden="true"></i>
-              <span class="today-room-name">Almaheera</span>
-              <strong class="room-status" id="today-almaheera">—</strong>
-            </div>
-            <div class="today-room">
-              <i class="today-room-dot deenaya" aria-hidden="true"></i>
-              <span class="today-room-name">Deenaya</span>
-              <strong class="room-status" id="today-deenaya">—</strong>
+              <strong id="today-available-count">Memuat ketersediaan…</strong>
             </div>
           </div>
         </section>
@@ -114,6 +101,56 @@
             </div>
           </div>
 
+        </section>
+
+        <section class="booking-card" aria-labelledby="booking-title">
+          <div class="booking-heading">
+            <div class="calendar-kicker">CEK HARGA &amp; KETERSEDIAAN</div>
+            <h2 id="booking-title">Simulasi pemesanan</h2>
+            <p>Pilih tanggal dan jumlah kamar untuk melihat estimasi biaya.</p>
+          </div>
+          <div class="booking-fields">
+            <label class="booking-field" for="booking-check-in">
+              <span>Check-in</span>
+              <input id="booking-check-in" type="date" />
+            </label>
+            <label class="booking-field" for="booking-check-out">
+              <span>Check-out</span>
+              <input id="booking-check-out" type="date" />
+            </label>
+            <label class="booking-field" for="booking-room-count">
+              <span>Jumlah kamar</span>
+              <select id="booking-room-count">
+                <option value="1">1 kamar</option>
+                <option value="2">2 kamar</option>
+              </select>
+            </label>
+          </div>
+          <p class="booking-rate-note">
+            Tarif per kamar per malam: 24 Des–4 Jan Rp200.000; di luar periode itu,
+            1–2 malam Rp180.000, 3–7 malam Rp150.000, dan lebih dari 7 malam Rp100.000.
+          </p>
+          <div class="booking-result" aria-live="polite">
+            <p class="booking-status" id="booking-status">Pilih tanggal menginap untuk melihat estimasi.</p>
+            <div class="booking-details" id="booking-details" hidden>
+              <p id="booking-rate-summary"></p>
+              <div class="booking-total">
+                <span>Estimasi total</span>
+                <strong id="booking-total">—</strong>
+              </div>
+              <a
+                class="whatsapp-button"
+                id="booking-whatsapp"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+              >Pesan via WhatsApp</a>
+            </div>
+          </div>
+          <p class="booking-disclaimer">
+            Ini hanya simulasi; pemesanan belum tercatat sampai dikonfirmasi melalui WhatsApp.
+          </p>
         </section>
 
         <div class="load-state" id="load-state" role="status" hidden></div>

@@ -15,15 +15,25 @@ const elements = {
   refreshButton: document.querySelector("#refresh-button"),
   todayDate: document.querySelector("#today-date"),
   todayAvailableCount: document.querySelector("#today-available-count"),
-  todayAlmaheera: document.querySelector("#today-almaheera"),
-  todayDeenaya: document.querySelector("#today-deenaya"),
   lastUpdated: document.querySelector("#last-updated"),
+  bookingCheckIn: document.querySelector("#booking-check-in"),
+  bookingCheckOut: document.querySelector("#booking-check-out"),
+  bookingRoomCount: document.querySelector("#booking-room-count"),
+  bookingStatus: document.querySelector("#booking-status"),
+  bookingDetails: document.querySelector("#booking-details"),
+  bookingRateSummary: document.querySelector("#booking-rate-summary"),
+  bookingTotal: document.querySelector("#booking-total"),
+  bookingWhatsApp: document.querySelector("#booking-whatsapp"),
 };
 
 let records = [];
 let selectedDateKey = "";
 let visibleMonth = new Date();
+let hasCalendarData = false;
 const AUTO_REFRESH_INTERVAL_MS = 30000;
+const DAY_MS = 86400000;
+const WHATSAPP_NUMBER = "6285754898215";
+const PEAK_NIGHTLY_RATE = 200000;
 let autoRefreshTimer = null;
 visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
 
@@ -50,32 +60,171 @@ function getRecordMap() {
   return new Map(records.map((record) => [record.date, record]));
 }
 
-function updateRoomStatus(element, occupied) {
-  element.textContent = occupied ? "Terisi" : "Tersedia";
-  element.classList.toggle("occupied", occupied);
-  element.classList.toggle("available", !occupied);
-}
-
-function clearRoomStatus(element) {
-  element.textContent = "Tidak ada data";
-  element.classList.remove("occupied", "available");
-}
-
 function renderTodayAvailability() {
   const today = dateKey(new Date());
   const record = records.find((item) => item.date === today);
   elements.todayDate.textContent = fullDateFormatter.format(new Date(`${today}T12:00:00`));
 
   if (!record) {
-    elements.todayAvailableCount.textContent = "—";
-    clearRoomStatus(elements.todayAlmaheera);
-    clearRoomStatus(elements.todayDeenaya);
+    elements.todayAvailableCount.textContent = "Data belum tersedia";
     return;
   }
 
-  elements.todayAvailableCount.textContent = formatNumber(record.totalCapacity - record.totalOccupied);
-  updateRoomStatus(elements.todayAlmaheera, record.rooms.Almaheera);
-  updateRoomStatus(elements.todayDeenaya, record.rooms.Deenaya);
+  const availableRooms = record.totalCapacity - record.totalOccupied;
+  elements.todayAvailableCount.textContent = availableRooms === 0
+    ? "Kamar full"
+    : `Tersedia ${formatNumber(availableRooms)} kamar`;
+}
+
+function parseDateKey(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+
+  const [, year, month, day] = match;
+  const timestamp = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  const date = new Date(timestamp);
+  if (
+    date.getUTCFullYear() !== Number(year)
+    || date.getUTCMonth() !== Number(month) - 1
+    || date.getUTCDate() !== Number(day)
+  ) return null;
+  return timestamp;
+}
+
+function dateKeyFromTimestamp(timestamp) {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function addDaysToDateKey(value, days) {
+  const timestamp = parseDateKey(value);
+  return timestamp === null ? "" : dateKeyFromTimestamp(timestamp + days * DAY_MS);
+}
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatBookingDate(value) {
+  const timestamp = parseDateKey(value);
+  return timestamp === null
+    ? value
+    : new Intl.DateTimeFormat("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(timestamp));
+}
+
+function isPeakNight(timestamp) {
+  const date = new Date(timestamp);
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
+  return (month === 12 && day >= 24) || (month === 1 && day <= 4);
+}
+
+function getStayAvailability(checkInTimestamp, nights, roomCount) {
+  const dataByDate = getRecordMap();
+  let availableForEntireStay = null;
+
+  for (let night = 0; night < nights; night += 1) {
+    const dateKey = dateKeyFromTimestamp(checkInTimestamp + night * DAY_MS);
+    const record = dataByDate.get(dateKey);
+    if (!record) return "unknown";
+
+    const availableRooms = Object.entries(record.rooms)
+      .filter(([, occupied]) => !occupied)
+      .map(([room]) => room);
+    availableForEntireStay = availableForEntireStay === null
+      ? availableRooms
+      : availableForEntireStay.filter((room) => availableRooms.includes(room));
+  }
+
+  return availableForEntireStay.length >= roomCount ? "available" : "unavailable";
+}
+
+function renderBookingQuote() {
+  elements.bookingWhatsApp.hidden = true;
+  elements.bookingDetails.hidden = true;
+  elements.bookingStatus.className = "booking-status";
+
+  const checkInValue = elements.bookingCheckIn.value;
+  const checkOutValue = elements.bookingCheckOut.value;
+  if (!checkInValue || !checkOutValue) {
+    elements.bookingStatus.textContent = "Pilih tanggal menginap untuk melihat estimasi.";
+    return;
+  }
+
+  const checkInTimestamp = parseDateKey(checkInValue);
+  const checkOutTimestamp = parseDateKey(checkOutValue);
+  if (checkInTimestamp === null || checkOutTimestamp === null || checkOutTimestamp <= checkInTimestamp) {
+    elements.bookingStatus.textContent = "Tanggal check-out harus setelah tanggal check-in.";
+    elements.bookingStatus.classList.add("unavailable");
+    return;
+  }
+
+  const nights = (checkOutTimestamp - checkInTimestamp) / DAY_MS;
+  const roomCount = Number(elements.bookingRoomCount.value);
+  if (![1, 2].includes(roomCount)) {
+    elements.bookingStatus.textContent = "Jumlah kamar tidak valid.";
+    elements.bookingStatus.classList.add("unavailable");
+    return;
+  }
+
+  const regularRate = nights <= 2 ? 180000 : nights <= 7 ? 150000 : 100000;
+  let peakNights = 0;
+  for (let night = 0; night < nights; night += 1) {
+    if (isPeakNight(checkInTimestamp + night * DAY_MS)) peakNights += 1;
+  }
+  const regularNights = nights - peakNights;
+  const rateDetails = [];
+  if (peakNights > 0) {
+    rateDetails.push(`${peakNights} malam tarif khusus × ${formatCurrency(PEAK_NIGHTLY_RATE)}`);
+  }
+  if (regularNights > 0) {
+    rateDetails.push(`${regularNights} malam tarif normal × ${formatCurrency(regularRate)}`);
+  }
+  const total = (peakNights * PEAK_NIGHTLY_RATE + regularNights * regularRate) * roomCount;
+  elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")} per kamar.`;
+  elements.bookingTotal.textContent = formatCurrency(total);
+  elements.bookingDetails.hidden = false;
+
+  if (!hasCalendarData) {
+    elements.bookingStatus.textContent = "Belum dapat mengecek ketersediaan. Muat ulang data lalu coba lagi.";
+    elements.bookingStatus.classList.add("unknown");
+    return;
+  }
+
+  const availability = getStayAvailability(checkInTimestamp, nights, roomCount);
+  if (availability === "unknown") {
+    elements.bookingStatus.textContent = "Data ketersediaan untuk sebagian tanggal belum tersedia. Hubungi kami untuk konfirmasi.";
+    elements.bookingStatus.classList.add("unknown");
+    return;
+  }
+  if (availability === "unavailable") {
+    elements.bookingStatus.textContent = "Kamar tidak tersedia untuk seluruh rentang tanggal tersebut.";
+    elements.bookingStatus.classList.add("unavailable");
+    return;
+  }
+
+  elements.bookingStatus.textContent = `Tersedia untuk ${nights} malam.`;
+  elements.bookingStatus.classList.add("available");
+  const message = [
+    "Halo Penginapan Hasa, saya ingin memesan kamar.",
+    `Check-in: ${formatBookingDate(checkInValue)}`,
+    `Check-out: ${formatBookingDate(checkOutValue)}`,
+    `Jumlah kamar: ${roomCount}`,
+    `Lama menginap: ${nights} malam`,
+    `Rincian harga: ${rateDetails.join(" + ")} per kamar`,
+    `Estimasi total: ${formatCurrency(total)}`,
+    "Mohon konfirmasi pemesanan ini.",
+  ].join("\n");
+  elements.bookingWhatsApp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  elements.bookingWhatsApp.hidden = false;
 }
 
 function selectRecord(record) {
@@ -215,14 +364,18 @@ async function loadData() {
       throw new Error("Format data kamar dari endpoint kalender tidak valid.");
     }
     records.sort((left, right) => left.date.localeCompare(right.date));
+    hasCalendarData = true;
     elements.lastUpdated.textContent = `Terakhir diperbarui ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
     renderTodayAvailability();
     setDefaultSelection();
     render();
+    renderBookingQuote();
   } catch (error) {
+    hasCalendarData = false;
     elements.loadState.textContent = error.message;
     elements.loadState.hidden = false;
     elements.lastUpdated.textContent = "Gagal memuat data";
+    renderBookingQuote();
   } finally {
     elements.refreshButton.disabled = false;
     elements.refreshButton.classList.remove("loading");
@@ -246,6 +399,27 @@ document.querySelector("#current-month").addEventListener("click", () => {
   }
 });
 elements.refreshButton.addEventListener("click", loadData);
+
+function updateCheckoutMinimum() {
+  const checkInValue = elements.bookingCheckIn.value;
+  const minimum = checkInValue
+    ? addDaysToDateKey(checkInValue, 1)
+    : addDaysToDateKey(dateKey(new Date()), 1);
+  elements.bookingCheckOut.min = minimum;
+  if (elements.bookingCheckOut.value && elements.bookingCheckOut.value < minimum) {
+    elements.bookingCheckOut.value = "";
+  }
+}
+
+elements.bookingCheckIn.min = dateKey(new Date());
+updateCheckoutMinimum();
+elements.bookingCheckIn.addEventListener("change", () => {
+  updateCheckoutMinimum();
+  renderBookingQuote();
+});
+elements.bookingCheckOut.addEventListener("change", renderBookingQuote);
+elements.bookingRoomCount.addEventListener("change", renderBookingQuote);
+renderBookingQuote();
 
 function startAutoRefresh() {
   if (autoRefreshTimer) window.clearInterval(autoRefreshTimer);

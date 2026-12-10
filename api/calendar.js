@@ -91,8 +91,10 @@ function rowsToBookings(csv) {
 function bookingsToRecords(bookings) {
   if (bookings.length === 0) throw new Error("Tidak ada pemesanan untuk Almaheera atau Deenaya.");
 
-  const firstDay = Math.min(...bookings.map((booking) => booking.checkIn));
-  const lastDay = Math.max(...bookings.map((booking) => booking.checkOut));
+  const now = new Date();
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const firstDay = Math.min(today, ...bookings.map((booking) => booking.checkIn));
+  const lastDay = Math.max(today + 365 * 86400000, ...bookings.map((booking) => booking.checkOut));
   const records = [];
 
   for (let timestamp = firstDay; timestamp <= lastDay; timestamp += 86400000) {

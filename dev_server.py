@@ -64,8 +64,9 @@ def load_calendar_records() -> list[dict[str, object]]:
     if not bookings:
         raise ValueError("Tidak ada pemesanan untuk Almaheera atau Deenaya.")
 
-    first_day = min(booking["check_in"] for booking in bookings)
-    last_day = max(booking["check_out"] for booking in bookings)
+    today = date.today()
+    first_day = min(today, *(booking["check_in"] for booking in bookings))
+    last_day = max(today + timedelta(days=365), *(booking["check_out"] for booking in bookings))
     records: list[dict[str, object]] = []
     current_day = first_day
 
