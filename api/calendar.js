@@ -1,6 +1,7 @@
 const SHEET_ID = "1z4kvC14xiNYgykv_8X3R70SGmDsIK2yUWZn7b1YYTOI";
-const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20E%2CF%2CG`;
+const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20D%2CE%2CF%2CG`;
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
+const ROOM_BY_NUMBER = { "5": "Deenaya", "6": "Almaheera" };
 
 function parseCsv(text) {
   const rows = [];
@@ -60,15 +61,22 @@ function rowsToBookings(csv) {
 
   const headers = rows[0].map((header) => header.replace(/^\uFEFF/, "").trim());
   const column = (name) => headers.indexOf(name);
-  const required = ["Check_in", "Check_out", "label_kalendar"];
+  const labelColumn = column("label_kalender") !== -1
+    ? column("label_kalender")
+    : column("label_kalendar");
+  const roomColumn = column("kamar");
+  const required = ["Check_in", "Check_out"];
 
   const missing = required.filter((name) => column(name) === -1);
+  if (labelColumn === -1 && roomColumn === -1) missing.push("label_kalender atau kamar");
   if (missing.length) {
     throw new Error(`Kolom spreadsheet tidak sesuai: ${missing.join(", ")}.`);
   }
 
   return rows.slice(1).flatMap((cells) => {
-    const room = String(cells[column("label_kalendar")] || "").trim();
+    const labelRoom = labelColumn === -1 ? "" : String(cells[labelColumn] || "").trim();
+    const roomNumber = roomColumn === -1 ? "" : String(cells[roomColumn] || "").trim();
+    const room = ROOM_NAMES.includes(labelRoom) ? labelRoom : ROOM_BY_NUMBER[roomNumber];
     if (!ROOM_NAMES.includes(room)) return [];
 
     const checkIn = parseSheetDate(cells[column("Check_in")]);

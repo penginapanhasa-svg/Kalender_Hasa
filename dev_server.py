@@ -12,9 +12,10 @@ from urllib.request import Request, urlopen
 SHEET_ID = "1z4kvC14xiNYgykv_8X3R70SGmDsIK2yUWZn7b1YYTOI"
 CSV_URL = (
     f"https://docs.google.com/spreadsheets/d/{SHEET_ID}"
-    "/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20E%2CF%2CG"
+    "/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20D%2CE%2CF%2CG"
 )
 ROOM_NAMES = ("Almaheera", "Deenaya")
+ROOM_BY_NUMBER = {"5": "Deenaya", "6": "Almaheera"}
 WEEKDAYS = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 PROJECT_ROOT = Path(__file__).resolve().parent
 
@@ -32,14 +33,21 @@ def load_calendar_records() -> list[dict[str, object]]:
         contents = upstream.read().decode("utf-8-sig")
 
     reader = csv.DictReader(io.StringIO(contents))
-    required = {"Check_in", "Check_out", "label_kalendar"}
+    headers = reader.fieldnames or []
+    label_column = "label_kalender" if "label_kalender" in headers else "label_kalendar"
+    room_column = "kamar"
+    required = {"Check_in", "Check_out"}
     missing = required.difference(reader.fieldnames or ())
+    if label_column not in headers and room_column not in headers:
+        missing.add("label_kalender atau kamar")
     if missing:
         raise ValueError(f"Kolom spreadsheet tidak ditemukan: {', '.join(sorted(missing))}.")
 
     bookings: list[dict[str, object]] = []
     for row in reader:
-        room = (row.get("label_kalendar") or "").strip()
+        label_room = (row.get(label_column) or "").strip()
+        room_number = (row.get(room_column) or "").strip()
+        room = label_room if label_room in ROOM_NAMES else ROOM_BY_NUMBER.get(room_number, "")
         if room not in ROOM_NAMES:
             continue
 

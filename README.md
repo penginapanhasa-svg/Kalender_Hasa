@@ -25,8 +25,8 @@ npx vercel dev
 2. Impor repository tersebut di Vercel. Gunakan pengaturan default; tidak perlu build command atau environment variable.
 3. Deploy. Vercel menyajikan halaman kalender dan endpoint serverless baca-saja `/api/calendar`.
 
-API membaca hanya kolom `Check_in`, `Check_out`, dan `label_kalendar` dari tab `Booking` untuk kamar Almaheera dan Deenaya. Tanggal menginap dihitung dari tanggal check-in hingga sebelum tanggal check-out. Nama tamu, nomor telepon, pembayaran, dan data kamar lain tidak dikirim ke aplikasi.
+API membaca kolom `kamar`, `Check_in`, `Check_out`, dan label kamar (`label_kalender` atau `label_kalendar`) dari tab `Booking`. Jika label kamar tidak tersedia atau nilainya tidak dikenali, nilai `kamar` 5 dipetakan ke Deenaya dan 6 ke Almaheera. Tanggal menginap dihitung dari tanggal check-in hingga sebelum tanggal check-out. Nama tamu, nomor telepon, pembayaran, dan data kamar lain tidak dikirim ke aplikasi.
 
 **Privasi:** spreadsheet ini berisi nomor telepon tamu. Jangan ubah aksesnya menjadi publik hanya agar kalender berfungsi: akses publik dapat membuka tab lain, terlepas dari data yang dipilih API kalender. Sumber saat ini hanya dapat dibaca jika spreadsheet memang sudah dapat diakses publik. Untuk penggunaan privat dengan login dan popup kontak, spreadsheet perlu dibatasi dan backend Vercel perlu dikonfigurasi untuk membacanya dengan kredensial read-only; fitur tersebut belum diaktifkan.
 
-Browser hanya mengakses endpoint project sendiri; endpoint mengambil data kalender dari Google Sheets dan menyimpan cache singkat.
+Browser hanya mengakses endpoint project sendiri; endpoint mengambil data kalender dari Google Sheets tanpa cache.
