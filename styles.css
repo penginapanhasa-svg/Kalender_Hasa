@@ -109,8 +109,9 @@ h2, p { margin: 0; }
 .day-header { display: flex; align-items: center; justify-content: space-between; min-height: 21px; }
 .day-number { display: flex; width: 21px; height: 21px; align-items: center; justify-content: center; border-radius: 50%; color: #69766f; font-size: 10px; font-weight: 600; }
 .calendar-day.today .day-number { background: #2e765a; color: #fff; }
-.cleaning-indicator { display: grid; width: 16px; height: 16px; place-items: center; color: #a66b35; }
-.broom-icon { width: 14px; height: 14px; flex: 0 0 auto; }
+.cleaning-indicator { display: flex; width: auto; height: 16px; align-items: center; gap: 1px; color: #a66b35; }
+.broom-icon { width: 10px; height: 10px; flex: 0 0 auto; }
+.cleaning-initials { font-size: 8px; font-weight: 700; line-height: 1; }
 .day-summary { display: flex; flex-direction: column; gap: 4px; }
 .day-occupancy { color: #5e6d65; font-size: 8px; font-weight: 600; white-space: nowrap; }
 .day-bar { height: 3px; overflow: hidden; border-radius: 4px; background: #edf1ee; }

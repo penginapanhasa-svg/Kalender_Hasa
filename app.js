@@ -330,17 +330,22 @@ function renderCalendar() {
     if (record) classes.push(`level-${getLevel(record.totalOccupancy)}`);
 
     const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
-    const roomsToClean = record
-      ? Object.values(record.roomsToClean).filter(Boolean).length
-      : 0;
+    const cleaningRooms = record
+      ? Object.entries(record.roomsToClean)
+        .filter(([, needsCleaning]) => needsCleaning)
+        .map(([room]) => room)
+      : [];
     const availabilityLabel = availableRooms === 0
-      ? "Kamar full"
-      : `Tersedia ${formatNumber(availableRooms)}`;
-    const cleaningLabel = roomsToClean > 0
-      ? `${roomsToClean} kamar perlu dibersihkan/disiapkan`
+      ? "Full"
+      : "Tersedia";
+    const cleaningLabel = cleaningRooms.length > 0
+      ? `Check-out: ${cleaningRooms.join(" dan ")}`
       : "";
+    const cleaningInitials = cleaningRooms
+      .map((room) => (room === "Almaheera" ? "A" : room === "Deenaya" ? "D" : ""))
+      .join("");
     const cleaningIndicator = cleaningLabel
-      ? `<span class="cleaning-indicator" title="${cleaningLabel}">${BROOM_ICON}</span>`
+      ? `<span class="cleaning-indicator" title="${cleaningLabel}" aria-hidden="true">${BROOM_ICON}<span class="cleaning-initials">${cleaningInitials}</span></span>`
       : "";
     const summary = record
       ? `<span class="day-summary"><span class="day-occupancy">${availabilityLabel}</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
