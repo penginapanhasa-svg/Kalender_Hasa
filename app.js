@@ -214,7 +214,9 @@ function renderBookingQuote() {
     rateDetails.push(`Biaya hari libur ${formatCurrency(HOLIDAY_SURCHARGE)} sekali per pesanan`);
   }
   const total = (regularRateNights * nightlyRate + specialRateNights * SPECIAL_NIGHTLY_RATE) * roomCount + holidaySurcharge;
-  elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")}.`;
+  elements.bookingRateSummary.textContent = specialRateNights > 0
+    ? `${nights} malam · ${roomCount} kamar.`
+    : `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")}.`;
   elements.bookingTotal.textContent = formatCurrency(total);
   elements.bookingDetails.hidden = false;
 
