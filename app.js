@@ -284,6 +284,11 @@ function renderCalendar() {
   for (let day = 1; day <= daysInMonth; day += 1) {
     const date = new Date(year, month, day);
     const key = dateKey(date);
+    if (key < todayKey) {
+      cells.push('<div class="calendar-day empty" aria-hidden="true"></div>');
+      continue;
+    }
+
     const record = dataByDate.get(key);
     const classes = ["calendar-day"];
     if (key === selectedDateKey) classes.push("selected");
