@@ -263,12 +263,12 @@ function renderBookingQuote() {
     return;
   }
   if (availability === "unavailable") {
-    elements.bookingStatus.textContent = "Kamar tidak tersedia untuk seluruh rentang tanggal tersebut.";
+    elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
     return;
   }
 
-  elements.bookingStatus.textContent = `Tersedia untuk ${nights} malam.`;
+  elements.bookingStatus.textContent = "Kamar Anda tersedia.";
   elements.bookingStatus.classList.add("available");
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
