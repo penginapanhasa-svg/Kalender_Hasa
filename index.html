@@ -88,7 +88,7 @@
         </div>
       </aside>
 
-      <main class="main-content" id="kalender">
+      <main class="main-content">
         <header class="topbar">
           <div class="breadcrumb"><span>Operasional</span><span>/</span><strong>Kalender</strong></div>
           <div class="topbar-right">
@@ -104,32 +104,6 @@
             </button>
           </div>
         </header>
-
-        <section class="calendar-layout" aria-label="Kalender ketersediaan kamar">
-          <div class="calendar-card">
-            <div class="calendar-toolbar">
-              <div>
-                <div class="calendar-kicker">KALENDER KETERSEDIAAN KAMAR</div>
-                <h2 id="month-label">Memuat kalender…</h2>
-              </div>
-              <div class="month-controls" aria-label="Pilih bulan">
-                <button class="icon-button" id="previous-month" type="button" aria-label="Bulan sebelumnya">
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"></path></svg>
-                </button>
-                <button class="today-button" id="current-month" type="button">Hari ini</button>
-                <button class="icon-button" id="next-month" type="button" aria-label="Bulan berikutnya">
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5"></path></svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="weekday-row" aria-hidden="true">
-              <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
-            </div>
-            <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
-          </div>
-
-        </section>
 
         <section class="booking-card" aria-labelledby="booking-title">
           <div class="booking-heading">
@@ -271,6 +245,31 @@
               />
               <figcaption>Kamar mandi</figcaption>
             </figure>
+          </div>
+        </section>
+
+        <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan kamar">
+          <div class="calendar-card">
+            <div class="calendar-toolbar">
+              <div>
+                <div class="calendar-kicker">KALENDER KETERSEDIAAN KAMAR</div>
+                <h2 id="month-label">Memuat kalender…</h2>
+              </div>
+              <div class="month-controls" aria-label="Pilih bulan">
+                <button class="icon-button" id="previous-month" type="button" aria-label="Bulan sebelumnya">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"></path></svg>
+                </button>
+                <button class="today-button" id="current-month" type="button">Hari ini</button>
+                <button class="icon-button" id="next-month" type="button" aria-label="Bulan berikutnya">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5"></path></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="weekday-row" aria-hidden="true">
+              <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+            </div>
+            <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
           </div>
         </section>
 
