@@ -141,6 +141,12 @@ h2, p { margin: 0; }
 .location-link:hover { border-color: #b7d2c3; background: #f5faf6; }
 .location-map { margin-top: 14px; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; }
 .location-map iframe { display: block; width: 100%; height: 330px; border: 0; }
+.location-landmarks { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 9px 11px; border: 1px solid #e5eee8; border-radius: 7px; background: #f7faf8; }
+.location-landmarks > svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
+.location-landmarks > span { display: grid; gap: 2px; }
+.location-landmarks small { color: #91a099; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
+.location-landmarks a { color: var(--green); font-size: 10px; font-weight: 600; }
+.location-landmarks a:hover { text-decoration: underline; }
 
 .room-gallery { margin-top: 16px; padding: 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .room-gallery-heading h2 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.5px; }
