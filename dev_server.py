@@ -79,11 +79,19 @@ def load_calendar_records() -> list[dict[str, object]]:
             )
             for room in ROOM_NAMES
         }
+        rooms_to_clean = {
+            room: any(
+                booking["room"] == room and booking["check_out"] == current_day
+                for booking in bookings
+            )
+            for room in ROOM_NAMES
+        }
         total_occupied = sum(occupied_rooms.values())
         records.append({
             "date": current_day.isoformat(),
             "weekday": WEEKDAYS[current_day.weekday()],
             "rooms": occupied_rooms,
+            "roomsToClean": rooms_to_clean,
             "totalCapacity": len(ROOM_NAMES),
             "totalOccupied": total_occupied,
             "totalOccupancy": total_occupied / len(ROOM_NAMES) * 100,

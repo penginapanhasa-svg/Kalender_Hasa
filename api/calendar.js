@@ -106,12 +106,17 @@ function bookingsToRecords(bookings) {
         booking.room === room && booking.checkIn <= timestamp && booking.checkOut > timestamp
       )),
     ]));
+    const roomsToClean = Object.fromEntries(ROOM_NAMES.map((room) => [
+      room,
+      bookings.some((booking) => booking.room === room && booking.checkOut === timestamp),
+    ]));
     const totalOccupied = ROOM_NAMES.filter((room) => occupiedRooms[room]).length;
 
     records.push({
       date: dateKey,
       weekday: new Intl.DateTimeFormat("id-ID", { weekday: "long", timeZone: "UTC" }).format(date),
       rooms: occupiedRooms,
+      roomsToClean,
       totalCapacity: ROOM_NAMES.length,
       totalOccupied,
       totalOccupancy: (totalOccupied / ROOM_NAMES.length) * 100,

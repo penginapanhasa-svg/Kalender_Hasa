@@ -9,8 +9,8 @@
       content="Kalender ketersediaan harian kamar Almaheera dan Deenaya, terhubung ke Google Sheets."
     />
     <title>Penginapan Hasa — Kalender</title>
-    <link rel="stylesheet" href="./styles.css?v=6" />
-    <script src="./app.js?v=3" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=9" />
+    <script src="./app.js?v=7" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -59,23 +59,11 @@
           </div>
         </header>
 
-        <section class="today-card" aria-label="Ketersediaan kamar hari ini">
-          <div class="today-card-heading">
-            <div>
-              <div class="calendar-kicker">KETERSEDIAAN HARI INI</div>
-              <h2 class="today-date" id="today-date">Memuat tanggal…</h2>
-            </div>
-            <div class="today-available-summary">
-              <strong id="today-available-count">Memuat ketersediaan…</strong>
-            </div>
-          </div>
-        </section>
-
         <section class="calendar-layout" aria-label="Kalender ketersediaan kamar">
           <div class="calendar-card">
             <div class="calendar-toolbar">
               <div>
-                <div class="calendar-kicker">ALMAHEERA &amp; DEENAYA</div>
+                <div class="calendar-kicker">KALENDER KETERSEDIAAN KAMAR</div>
                 <h2 id="month-label">Memuat kalender…</h2>
               </div>
               <div class="month-controls" aria-label="Pilih bulan">
@@ -98,6 +86,10 @@
               <span><i class="legend-dot low"></i>2 kamar</span>
               <span><i class="legend-dot medium"></i>1 kamar</span>
               <span><i class="legend-dot high"></i>0 kamar</span>
+              <span class="legend-cleaning">
+                <svg class="broom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 3-9 9"/><path d="m10 12-5 1-3 6 5 2 3-5z"/><path d="m2 19 5 2"/></svg>
+                Perlu dibersihkan/disiapkan
+              </span>
             </div>
           </div>
 
@@ -127,8 +119,8 @@
             </label>
           </div>
           <p class="booking-rate-note">
-            Tarif per kamar per malam: 24 Des–4 Jan Rp200.000; di luar periode itu,
-            1–2 malam Rp180.000, 3–7 malam Rp150.000, dan lebih dari 7 malam Rp100.000.
+            Tarif normal per kamar per malam: 1–2 malam Rp180.000, 3–7 malam Rp150.000, dan lebih dari 7 malam Rp100.000.
+            Untuk 1–2 malam pada 24 Des–4 Jan: Rp200.000 per malam tanpa biaya tambahan. Untuk 3 malam atau lebih yang mencakup tanggal itu, tambah Rp100.000 sekali per pesanan.
           </p>
           <div class="booking-result" aria-live="polite">
             <p class="booking-status" id="booking-status">Pilih tanggal menginap untuk melihat estimasi.</p>
@@ -151,6 +143,30 @@
           <p class="booking-disclaimer">
             Ini hanya simulasi; pemesanan belum tercatat sampai dikonfirmasi melalui WhatsApp.
           </p>
+        </section>
+
+        <section class="location-card" aria-labelledby="location-title">
+          <div class="location-heading">
+            <div>
+              <div class="calendar-kicker">LOKASI</div>
+              <h2 id="location-title">Penginapan Hasa</h2>
+              <p class="location-coordinates">Koordinat: 0.8982664151677855, 108.96359523083541</p>
+            </div>
+            <a
+              class="location-link"
+              href="https://www.google.com/maps/search/?api=1&amp;query=0.8982664151677855%2C108.96359523083541"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Buka di Google Maps</a>
+          </div>
+          <div class="location-map">
+            <iframe
+              title="Peta lokasi Penginapan Hasa"
+              src="https://www.openstreetmap.org/export/embed.html?bbox=108.933595%2C0.878266%2C108.993595%2C0.918266&amp;layer=mapnik&amp;marker=0.8982664151677855%2C108.96359523083541"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
         </section>
 
         <div class="load-state" id="load-state" role="status" hidden></div>

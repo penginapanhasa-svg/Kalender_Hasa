@@ -13,8 +13,6 @@ const elements = {
   calendarGrid: document.querySelector("#calendar-grid"),
   loadState: document.querySelector("#load-state"),
   refreshButton: document.querySelector("#refresh-button"),
-  todayDate: document.querySelector("#today-date"),
-  todayAvailableCount: document.querySelector("#today-available-count"),
   lastUpdated: document.querySelector("#last-updated"),
   bookingCheckIn: document.querySelector("#booking-check-in"),
   bookingCheckOut: document.querySelector("#booking-check-out"),
@@ -33,7 +31,8 @@ let hasCalendarData = false;
 const AUTO_REFRESH_INTERVAL_MS = 30000;
 const DAY_MS = 86400000;
 const WHATSAPP_NUMBER = "6285754898215";
-const PEAK_NIGHTLY_RATE = 200000;
+const HOLIDAY_SURCHARGE = 100000;
+const BROOM_ICON = '<svg class="broom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 3-9 9"/><path d="m10 12-5 1-3 6 5 2 3-5z"/><path d="m2 19 5 2"/></svg>';
 let autoRefreshTimer = null;
 visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
 
@@ -43,8 +42,6 @@ function dateKey(date) {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
-
-elements.todayDate.textContent = fullDateFormatter.format(new Date(`${dateKey(new Date())}T12:00:00`));
 
 function formatNumber(value) {
   return Number.isFinite(value) ? new Intl.NumberFormat("id-ID").format(value) : "—";
@@ -58,22 +55,6 @@ function getLevel(rate) {
 
 function getRecordMap() {
   return new Map(records.map((record) => [record.date, record]));
-}
-
-function renderTodayAvailability() {
-  const today = dateKey(new Date());
-  const record = records.find((item) => item.date === today);
-  elements.todayDate.textContent = fullDateFormatter.format(new Date(`${today}T12:00:00`));
-
-  if (!record) {
-    elements.todayAvailableCount.textContent = "Data belum tersedia";
-    return;
-  }
-
-  const availableRooms = record.totalCapacity - record.totalOccupied;
-  elements.todayAvailableCount.textContent = availableRooms === 0
-    ? "Kamar full"
-    : `Tersedia ${formatNumber(availableRooms)} kamar`;
 }
 
 function parseDateKey(value) {
@@ -120,7 +101,7 @@ function formatBookingDate(value) {
     }).format(new Date(timestamp));
 }
 
-function isPeakNight(timestamp) {
+function isHolidayNight(timestamp) {
   const date = new Date(timestamp);
   const month = date.getUTCMonth() + 1;
   const day = date.getUTCDate();
@@ -175,21 +156,21 @@ function renderBookingQuote() {
     return;
   }
 
-  const regularRate = nights <= 2 ? 180000 : nights <= 7 ? 150000 : 100000;
-  let peakNights = 0;
+  let holidayNights = 0;
   for (let night = 0; night < nights; night += 1) {
-    if (isPeakNight(checkInTimestamp + night * DAY_MS)) peakNights += 1;
+    if (isHolidayNight(checkInTimestamp + night * DAY_MS)) holidayNights += 1;
   }
-  const regularNights = nights - peakNights;
-  const rateDetails = [];
-  if (peakNights > 0) {
-    rateDetails.push(`${peakNights} malam tarif khusus × ${formatCurrency(PEAK_NIGHTLY_RATE)}`);
+  const isShortHolidayStay = holidayNights > 0 && nights <= 2;
+  const nightlyRate = isShortHolidayStay
+    ? 200000
+    : nights <= 2 ? 180000 : nights <= 7 ? 150000 : 100000;
+  const holidaySurcharge = holidayNights > 0 && nights > 2 ? HOLIDAY_SURCHARGE : 0;
+  const rateDetails = [`${nights} malam × ${formatCurrency(nightlyRate)} per kamar`];
+  if (holidaySurcharge > 0) {
+    rateDetails.push(`Biaya hari libur ${formatCurrency(HOLIDAY_SURCHARGE)} sekali per pesanan`);
   }
-  if (regularNights > 0) {
-    rateDetails.push(`${regularNights} malam tarif normal × ${formatCurrency(regularRate)}`);
-  }
-  const total = (peakNights * PEAK_NIGHTLY_RATE + regularNights * regularRate) * roomCount;
-  elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")} per kamar.`;
+  const total = nights * nightlyRate * roomCount + holidaySurcharge;
+  elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")}.`;
   elements.bookingTotal.textContent = formatCurrency(total);
   elements.bookingDetails.hidden = false;
 
@@ -219,7 +200,7 @@ function renderBookingQuote() {
     `Check-out: ${formatBookingDate(checkOutValue)}`,
     `Jumlah kamar: ${roomCount}`,
     `Lama menginap: ${nights} malam`,
-    `Rincian harga: ${rateDetails.join(" + ")} per kamar`,
+    `Rincian harga: ${rateDetails.join(" + ")}`,
     `Estimasi total: ${formatCurrency(total)}`,
     "Mohon konfirmasi pemesanan ini.",
   ].join("\n");
@@ -280,18 +261,27 @@ function renderCalendar() {
     if (record) classes.push(`level-${getLevel(record.totalOccupancy)}`);
 
     const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
+    const roomsToClean = record
+      ? Object.values(record.roomsToClean).filter(Boolean).length
+      : 0;
     const availabilityLabel = availableRooms === 0
       ? "Kamar full"
       : `Tersedia ${formatNumber(availableRooms)}`;
+    const cleaningLabel = roomsToClean > 0
+      ? `${roomsToClean} kamar perlu dibersihkan/disiapkan`
+      : "";
+    const cleaningIndicator = cleaningLabel
+      ? `<span class="cleaning-indicator" title="${cleaningLabel}">${BROOM_ICON}</span>`
+      : "";
     const summary = record
       ? `<span class="day-summary"><span class="day-occupancy">${availabilityLabel}</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
       : '<span class="day-summary"><span class="day-occupancy">Tidak ada data</span></span>';
     const label = record
-      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}`
+      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}${cleaningLabel ? `; ${cleaningLabel}` : ""}`
       : `${fullDateFormatter.format(date)}: tidak ada data`;
 
     cells.push(
-      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${key === selectedDateKey}"><span class="day-number">${day}</span>${summary}</button>`,
+      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span>${cleaningIndicator}</span>${summary}</button>`,
     );
   }
 
@@ -360,13 +350,19 @@ async function loadData() {
     }
 
     records = payload.records;
-    if (records.some((record) => !record.rooms || typeof record.rooms.Almaheera !== "boolean" || typeof record.rooms.Deenaya !== "boolean")) {
+    if (records.some((record) => (
+      !record.rooms
+      || typeof record.rooms.Almaheera !== "boolean"
+      || typeof record.rooms.Deenaya !== "boolean"
+      || !record.roomsToClean
+      || typeof record.roomsToClean.Almaheera !== "boolean"
+      || typeof record.roomsToClean.Deenaya !== "boolean"
+    ))) {
       throw new Error("Format data kamar dari endpoint kalender tidak valid.");
     }
     records.sort((left, right) => left.date.localeCompare(right.date));
     hasCalendarData = true;
     elements.lastUpdated.textContent = `Terakhir diperbarui ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
-    renderTodayAvailability();
     setDefaultSelection();
     render();
     renderBookingQuote();

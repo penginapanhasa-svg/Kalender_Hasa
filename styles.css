@@ -70,12 +70,6 @@ h2, p { margin: 0; }
 .refresh-button:disabled { cursor: wait; opacity: .65; }
 .refresh-button svg { width: 15px; height: 15px; }
 
-.today-card { margin-bottom: 16px; padding: 16px 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
-.today-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.today-date { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 16px; font-weight: 700; letter-spacing: -.4px; }
-.today-available-summary { display: flex; align-items: center; color: #2a715b; font-size: 14px; white-space: nowrap; }
-.today-available-summary strong { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 14px; }
-
 .calendar-layout { display: block; }
 .calendar-card { border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .calendar-card { min-width: 0; padding: 19px 19px 14px; }
@@ -97,8 +91,11 @@ h2, p { margin: 0; }
 .calendar-day:hover:not(.empty) { z-index: 1; background: #f8fbf9; box-shadow: inset 0 0 0 1px #b4d2c0; }
 .calendar-day.selected { z-index: 1; background: #f1f8f3; box-shadow: inset 0 0 0 1.5px #5b9b75; }
 .calendar-day.empty { cursor: default; }
+.day-header { display: flex; align-items: center; justify-content: space-between; min-height: 21px; }
 .day-number { display: flex; width: 21px; height: 21px; align-items: center; justify-content: center; border-radius: 50%; color: #69766f; font-size: 10px; font-weight: 600; }
 .calendar-day.today .day-number { background: #2e765a; color: #fff; }
+.cleaning-indicator { display: grid; width: 16px; height: 16px; place-items: center; color: #a66b35; }
+.broom-icon { width: 14px; height: 14px; flex: 0 0 auto; }
 .day-summary { display: flex; flex-direction: column; gap: 4px; }
 .day-occupancy { color: #5e6d65; font-size: 8px; font-weight: 600; white-space: nowrap; }
 .day-bar { height: 3px; overflow: hidden; border-radius: 4px; background: #edf1ee; }
@@ -110,6 +107,7 @@ h2, p { margin: 0; }
 .calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 13px; padding-top: 13px; color: #738078; font-size: 8px; }
 .legend-title { margin-right: 1px; color: #9aa39f; font-size: 7px; font-weight: 700; letter-spacing: .8px; }
 .calendar-legend > span:not(.legend-title) { display: inline-flex; align-items: center; gap: 5px; }
+.legend-cleaning { color: #7d654b; }
 .calendar-legend small { color: #a0a9a4; font-size: 7px; }
 .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
 .legend-dot.low { background: #93c9a7; }
@@ -135,6 +133,15 @@ h2, p { margin: 0; }
 .booking-total strong { color: #1d2925; font-size: 16px; }
 .whatsapp-button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; padding: 0 14px; border-radius: 6px; background: #268558; color: #fff; font-size: 10px; font-weight: 700; }
 .whatsapp-button:hover { background: #1f7049; }
+
+.location-card { margin-top: 16px; padding: 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.location-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.location-heading h2 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.5px; }
+.location-coordinates { margin-top: 5px; color: var(--muted); font-size: 10px; }
+.location-link { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid #dfe9e2; border-radius: 6px; color: #2a715b; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.location-link:hover { border-color: #b7d2c3; background: #f5faf6; }
+.location-map { margin-top: 14px; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; }
+.location-map iframe { display: block; width: 100%; height: 330px; border: 0; }
 
 .load-state { margin-top: 12px; padding: 11px 13px; border: 1px solid #f0d7d1; border-radius: 7px; background: #fff8f6; color: #985b4e; font-size: 10px; }
 .load-state[hidden] { display: none; }
@@ -171,11 +178,6 @@ h2, p { margin: 0; }
   .live-status span { width: 7px; height: 7px; }
   .refresh-button { gap: 0; padding: 8px; }
   .refresh-button span { display: none; }
-  .today-card { padding: 13px 12px; }
-  .today-card-heading { align-items: center; gap: 8px; }
-  .today-date { font-size: 13px; }
-  .today-available-summary { font-size: 11px; }
-  .today-available-summary strong { font-size: 11px; }
   .calendar-card { padding: 14px 8px 11px; }
   .calendar-toolbar { margin-bottom: 13px; }
   .calendar-toolbar h2 { font-size: 15px; }
@@ -198,5 +200,10 @@ h2, p { margin: 0; }
   .booking-field { font-size: 9px; }
   .booking-field input, .booking-field select { height: 36px; padding: 0 6px; }
   .booking-rate-note, .booking-disclaimer { font-size: 8px; }
+  .location-card { padding: 14px 12px; }
+  .location-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .location-heading h2 { font-size: 15px; }
+  .location-coordinates { font-size: 8px; }
+  .location-map iframe { height: 260px; }
   .page-footer { font-size: 7px; }
 }
