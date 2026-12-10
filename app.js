@@ -403,7 +403,17 @@ function renderLocationMap() {
   );
   const popup = L.popup();
   LOCATION_MARKERS.forEach(({ name, latitude, longitude, labelDirection }) => {
-    L.marker([latitude, longitude], { title: name, alt: name })
+    const markerOptions = { title: name, alt: name };
+    if (name === "Penginapan Hasa") {
+      markerOptions.icon = L.divIcon({
+        className: "hasa-location-marker",
+        html: '<svg class="hasa-location-pin" viewBox="0 0 32 42" role="img" aria-label="Penginapan Hasa"><path d="M16 1C7.72 1 1 7.72 1 16c0 11.25 15 25 15 25s15-13.75 15-25C31 7.72 24.28 1 16 1Z"/><circle cx="16" cy="16" r="5.5"/></svg>',
+        iconSize: [32, 42],
+        iconAnchor: [16, 41],
+      });
+    }
+
+    L.marker([latitude, longitude], markerOptions)
       .addTo(map)
       .bindTooltip(name, {
         permanent: true,

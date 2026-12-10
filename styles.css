@@ -147,6 +147,10 @@ h2, p { margin: 0; }
 .location-link:hover { border-color: #b7d2c3; background: #f5faf6; }
 .location-map { height: 330px; margin-top: 14px; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; background: #f3f5f4; }
 .location-map .leaflet-container { width: 100%; height: 100%; font: inherit; }
+.location-map .hasa-location-marker { border: 0; background: transparent; }
+.location-map .hasa-location-pin { width: 32px; height: 42px; filter: drop-shadow(0 2px 2px rgba(25, 37, 30, .45)); }
+.location-map .hasa-location-pin path { fill: #dc2626; stroke: #fff; stroke-width: 2; }
+.location-map .hasa-location-pin circle { fill: #fff; }
 .location-map .location-marker-label { border: 1px solid #d6e1d9; border-radius: 5px; background: #fff; box-shadow: 0 2px 6px rgba(34, 52, 43, .18); color: #234f3d; font-size: 10px; font-weight: 700; }
 .location-landmarks { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 9px 11px; border: 1px solid #e5eee8; border-radius: 7px; background: #f7faf8; }
 .location-landmarks > svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
@@ -167,8 +171,10 @@ h2, p { margin: 0; }
 .room-gallery { margin-top: 16px; padding: 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .room-gallery-heading h2 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.5px; }
 .room-gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
-.room-photo { min-width: 0; margin: 0; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; background: #fff; }
+.room-photo { min-width: 0; margin: 0; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; background: #fff; box-shadow: 0 4px 14px rgba(34, 52, 43, .08); }
 .room-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.room-photo-bedroom img { filter: brightness(1.16) contrast(1.04) saturate(1.05); }
+.room-photo-bathroom img { filter: brightness(1.08) contrast(1.03) saturate(1.04); }
 .room-photo figcaption { padding: 9px 11px; color: #59665f; font-size: 10px; font-weight: 600; }
 
 .load-state { margin-top: 12px; padding: 11px 13px; border: 1px solid #f0d7d1; border-radius: 7px; background: #fff8f6; color: #985b4e; font-size: 10px; }
