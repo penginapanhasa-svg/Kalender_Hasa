@@ -23,6 +23,7 @@ const elements = {
   bookingTotal: document.querySelector("#booking-total"),
   bookingTotalLabel: document.querySelector("#booking-total-label"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
+  locationMap: document.querySelector("#location-map"),
   locationLink: document.querySelector("#location-link"),
   shareLocationButton: document.querySelector("#share-location-button"),
   shareLocationStatus: document.querySelector("#share-location-status"),
@@ -36,6 +37,12 @@ const AUTO_REFRESH_INTERVAL_MS = 30000;
 const DAY_MS = 86400000;
 const WHATSAPP_NUMBER = "6285754898215";
 const HOLIDAY_SURCHARGE = 100000;
+const LOCATION_MARKERS = [
+  { name: "Penginapan Hasa", latitude: 0.898158, longitude: 108.963624 },
+  { name: "Singkawang Grand Mall", latitude: 0.8985222, longitude: 108.9693142 },
+  { name: "Three Koi", latitude: 0.8958369625862289, longitude: 108.96585297650596 },
+  { name: "Tugu AI", latitude: 0.8926578960036828, longitude: 108.96358816452178 },
+];
 const BROOM_ICON = '<svg class="broom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 3-9 9"/><path d="m10 12-5 1-3 6 5 2 3-5z"/><path d="m2 19 5 2"/></svg>';
 let autoRefreshTimer = null;
 visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
@@ -341,6 +348,35 @@ function render() {
   renderCalendar();
 }
 
+function renderLocationMap() {
+  if (typeof L === "undefined") {
+    elements.locationMap.textContent = "Peta tidak dapat dimuat. Gunakan tautan Google Maps di atas.";
+    return;
+  }
+
+  const map = L.map(elements.locationMap, { scrollWheelZoom: false });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+
+  const bounds = L.latLngBounds(
+    LOCATION_MARKERS.map(({ latitude, longitude }) => [latitude, longitude]),
+  );
+  const popup = L.popup();
+  LOCATION_MARKERS.forEach(({ name, latitude, longitude }) => {
+    L.marker([latitude, longitude], { title: name, alt: name })
+      .addTo(map)
+      .on("click", () => {
+        popup
+          .setLatLng([latitude, longitude])
+          .setContent(`<strong>${name}</strong>`)
+          .openOn(map);
+      });
+  });
+  map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+}
+
 function setDefaultSelection() {
   const today = dateKey(new Date());
   const todayRecord = records.find((record) => record.date === today);
@@ -464,6 +500,7 @@ async function shareLocation() {
 }
 
 elements.shareLocationButton.addEventListener("click", shareLocation);
+renderLocationMap();
 
 function updateCheckoutMinimum() {
   const checkInValue = elements.bookingCheckIn.value;
