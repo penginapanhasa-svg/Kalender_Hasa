@@ -150,7 +150,7 @@ function renderBookingQuote() {
 
   const nights = (checkOutTimestamp - checkInTimestamp) / DAY_MS;
   const roomCount = Number(elements.bookingRoomCount.value);
-  if (![1, 2].includes(roomCount)) {
+  if (!Number.isInteger(roomCount) || roomCount < 1 || roomCount > 12) {
     elements.bookingStatus.textContent = "Jumlah kamar tidak valid.";
     elements.bookingStatus.classList.add("unavailable");
     return;
@@ -173,6 +173,12 @@ function renderBookingQuote() {
   elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")}.`;
   elements.bookingTotal.textContent = formatCurrency(total);
   elements.bookingDetails.hidden = false;
+
+  if (roomCount > 2) {
+    elements.bookingStatus.textContent = "Estimasi harga saja; ketersediaan lebih dari 2 kamar perlu dikonfirmasi manual.";
+    elements.bookingStatus.classList.add("unknown");
+    return;
+  }
 
   if (!hasCalendarData) {
     elements.bookingStatus.textContent = "Belum dapat mengecek ketersediaan. Muat ulang data lalu coba lagi.";
