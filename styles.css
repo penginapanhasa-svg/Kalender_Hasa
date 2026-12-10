@@ -41,8 +41,17 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
   border-right: 1px solid #edf0ee;
 }
 
-.brand { display: flex; align-items: center; padding: 0 9px; }
-.brand-logo { display: block; width: 180px; height: 70px; object-fit: contain; }
+.brand { display: flex; align-items: center; gap: 7px; width: 100%; padding: 0; }
+.brand-home { flex: 0 0 40%; min-width: 0; }
+.brand-logo { display: block; width: 100%; height: 58px; object-fit: contain; }
+.brand-shortcuts { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.brand-shortcut { display: flex; min-height: 25px; flex-direction: column; justify-content: center; padding: 3px 6px; border-radius: 5px; background: #f6faf7; color: #2a715b; font-size: 9px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.brand-shortcut small { margin-top: 2px; color: #78827e; font-size: 8px; font-weight: 500; }
+.brand-contact { flex-direction: row; align-items: center; gap: 4px; }
+.brand-whatsapp-icon { width: 17px; height: 17px; flex: 0 0 auto; color: #268558; }
+.brand-contact-copy { display: grid; min-width: 0; gap: 2px; }
+.brand-contact-copy small { margin-top: 0; }
+.brand-shortcut:hover { background: #e8f4ee; }
 .sidebar-section-label { margin: 53px 10px 12px; color: #9aa39f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 .side-nav { display: grid; gap: 5px; }
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 0 11px; border-radius: 8px; color: #7d8782; font-size: 12px; font-weight: 600; }
@@ -133,6 +142,13 @@ h2, p { margin: 0; }
 .location-map { margin-top: 14px; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; }
 .location-map iframe { display: block; width: 100%; height: 330px; border: 0; }
 
+.room-gallery { margin-top: 16px; padding: 18px; border: 1px solid #edf0ee; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.room-gallery-heading h2 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.5px; }
+.room-gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.room-photo { min-width: 0; margin: 0; overflow: hidden; border: 1px solid #e8ece9; border-radius: 8px; background: #fff; }
+.room-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.room-photo figcaption { padding: 9px 11px; color: #59665f; font-size: 10px; font-weight: 600; }
+
 .load-state { margin-top: 12px; padding: 11px 13px; border: 1px solid #f0d7d1; border-radius: 7px; background: #fff8f6; color: #985b4e; font-size: 10px; }
 .load-state[hidden] { display: none; }
 .page-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 15px; color: #9ca6a0; font-size: 8px; }
@@ -144,6 +160,9 @@ h2, p { margin: 0; }
 
 @media (max-width: 1100px) {
   .sidebar { width: 205px; }
+  .brand-shortcut { padding-right: 4px; padding-left: 4px; font-size: 7px; }
+  .brand-shortcut small { font-size: 6px; }
+  .brand-whatsapp-icon { width: 15px; height: 15px; }
   .main-content { margin-left: 205px; padding-right: 25px; padding-left: 25px; }
   .calendar-card { padding-right: 13px; padding-left: 13px; }
   .calendar-grid { grid-auto-rows: minmax(73px, 1fr); }
@@ -152,12 +171,22 @@ h2, p { margin: 0; }
 
 @media (max-width: 820px) {
   .sidebar { position: static; width: auto; height: 59px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 18px; border-right: 0; border-bottom: 1px solid #edf0ee; }
-  .brand { padding: 0; }
-  .brand-logo { width: 145px; height: 56px; }
+  .brand { width: auto; min-width: 0; flex: 1; }
+  .brand-home { flex-basis: 40%; }
+  .brand-logo { height: 52px; }
+  .brand-shortcut { font-size: 8px; }
+  .brand-shortcut small { font-size: 7px; }
+  .brand-whatsapp-icon { width: 17px; height: 17px; }
   .sidebar-section-label, .side-nav, .connection-card, .sidebar-version { display: none; }
   .sidebar-bottom { display: block; margin: 0; }
   .sidebar-bottom::after { content: "DATA LIVE"; color: #47815f; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
   .main-content { margin-left: 0; padding-right: 20px; padding-left: 20px; }
+}
+
+@media (max-width: 340px) {
+  .brand-shortcut { font-size: 7px; }
+  .brand-shortcut small { font-size: 6px; }
+  .brand-whatsapp-icon { width: 15px; height: 15px; }
 }
 
 @media (max-width: 560px) {
@@ -191,5 +220,9 @@ h2, p { margin: 0; }
   .location-heading h2 { font-size: 15px; }
   .location-coordinates { font-size: 8px; }
   .location-map iframe { height: 260px; }
+  .room-gallery { padding: 14px 12px; }
+  .room-gallery-grid { grid-template-columns: 1fr; gap: 10px; }
+  .room-gallery-heading h2 { font-size: 15px; }
+  .room-photo img { aspect-ratio: 4 / 3; }
   .page-footer { font-size: 7px; }
 }
