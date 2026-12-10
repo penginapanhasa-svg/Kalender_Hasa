@@ -9,17 +9,14 @@
       content="Kalender ketersediaan harian kamar Almaheera dan Deenaya, terhubung ke Google Sheets."
     />
     <title>Penginapan Hasa — Kalender</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=2" />
     <script src="./app.js" defer></script>
   </head>
   <body>
     <div class="app-shell">
       <aside class="sidebar" aria-label="Navigasi utama">
         <a class="brand" href="./" aria-label="Penginapan Hasa, beranda">
-          <span class="brand-mark">H</span>
-          <span class="brand-copy">
-            <strong>Penginapan Hasa</strong>
-          </span>
+          <img class="brand-logo" src="./logohasa.jpeg" alt="" />
         </a>
 
         <div class="sidebar-section-label">MENU</div>
@@ -95,7 +92,7 @@
           </div>
         </section>
 
-        <section class="calendar-layout" aria-label="Kalender dan detail okupansi">
+        <section class="calendar-layout" aria-label="Kalender ketersediaan kamar">
           <div class="calendar-card">
             <div class="calendar-toolbar">
               <div>
@@ -118,10 +115,10 @@
             </div>
             <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
             <div class="calendar-legend">
-              <span class="legend-title">KAMAR TERISI</span>
-              <span><i class="legend-dot low"></i>0 kamar</span>
+              <span class="legend-title">KAMAR TERSEDIA</span>
+              <span><i class="legend-dot low"></i>2 kamar</span>
               <span><i class="legend-dot medium"></i>1 kamar</span>
-              <span><i class="legend-dot high"></i>2 kamar</span>
+              <span><i class="legend-dot high"></i>0 kamar</span>
             </div>
           </div>
 
