@@ -29,7 +29,7 @@ API membaca kolom `kamar`, `Check_in`, `Check_out`, dan label kamar (`label_kale
 
 Bagian simulasi memeriksa ketersediaan kamar untuk setiap malam yang dipilih, lalu menyiapkan permintaan pemesanan ke WhatsApp `+62 857-5489-8215` jika kamar tersedia. Simulasi tidak menyimpan reservasi ke spreadsheet; pemesanan baru berlaku setelah dikonfirmasi melalui WhatsApp. Tarif normal per kamar per malam: 1–2 malam Rp180.000, 3–7 malam Rp150.000, dan lebih dari 7 malam Rp100.000. Untuk masa inap 1–2 malam yang mencakup 24 Desember–4 Januari, tarifnya Rp200.000 per malam tanpa biaya tambahan. Untuk masa inap 3 malam atau lebih yang mencakup satu atau lebih malam dalam periode tersebut, tambahkan biaya hari libur Rp100.000 sekali per pesanan. Kalender menyediakan data sampai satu tahun ke depan.
 
-Bagian lokasi menampilkan koordinat Penginapan Hasa (0.8982664151677855, 108.96359523083541) pada peta OpenStreetMap dan menyediakan tautan untuk membukanya di Google Maps.
+Bagian lokasi menampilkan koordinat Penginapan Hasa (0.898158, 108.963624) pada peta OpenStreetMap dan menyediakan tautan lokasi Google Maps.
 
 **Privasi:** spreadsheet ini berisi nomor telepon tamu. Jangan ubah aksesnya menjadi publik hanya agar kalender berfungsi: akses publik dapat membuka tab lain, terlepas dari data yang dipilih API kalender. Sumber saat ini hanya dapat dibaca jika spreadsheet memang sudah dapat diakses publik. Untuk penggunaan privat dengan login dan popup kontak, spreadsheet perlu dibatasi dan backend Vercel perlu dikonfigurasi untuk membacanya dengan kredensial read-only; fitur tersebut belum diaktifkan.
 
