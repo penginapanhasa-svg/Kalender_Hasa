@@ -38,10 +38,10 @@ const DAY_MS = 86400000;
 const WHATSAPP_NUMBER = "6285754898215";
 const HOLIDAY_SURCHARGE = 100000;
 const LOCATION_MARKERS = [
-  { name: "Penginapan Hasa", latitude: 0.898158, longitude: 108.963624 },
-  { name: "Singkawang Grand Mall", latitude: 0.8985222, longitude: 108.9693142 },
-  { name: "Three Koi", latitude: 0.8958369625862289, longitude: 108.96585297650596 },
-  { name: "Tugu AI", latitude: 0.8926578960036828, longitude: 108.96358816452178 },
+  { name: "Penginapan Hasa", latitude: 0.898158, longitude: 108.963624, labelDirection: "top" },
+  { name: "Singkawang Grand Mall", latitude: 0.8985222, longitude: 108.9693142, labelDirection: "right" },
+  { name: "Three Koi", latitude: 0.8958369625862289, longitude: 108.96585297650596, labelDirection: "left" },
+  { name: "Tugu AI", latitude: 0.8926578960036828, longitude: 108.96358816452178, labelDirection: "bottom" },
 ];
 const BROOM_ICON = '<svg class="broom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 3-9 9"/><path d="m10 12-5 1-3 6 5 2 3-5z"/><path d="m2 19 5 2"/></svg>';
 let autoRefreshTimer = null;
@@ -364,9 +364,15 @@ function renderLocationMap() {
     LOCATION_MARKERS.map(({ latitude, longitude }) => [latitude, longitude]),
   );
   const popup = L.popup();
-  LOCATION_MARKERS.forEach(({ name, latitude, longitude }) => {
+  LOCATION_MARKERS.forEach(({ name, latitude, longitude, labelDirection }) => {
     L.marker([latitude, longitude], { title: name, alt: name })
       .addTo(map)
+      .bindTooltip(name, {
+        permanent: true,
+        direction: labelDirection,
+        offset: [0, -8],
+        className: "location-marker-label",
+      })
       .on("click", () => {
         popup
           .setLatLng([latitude, longitude])
