@@ -23,7 +23,7 @@ npx vercel dev
 
 1. Unggah file project ini ke repository GitHub.
 2. Impor repository tersebut di Vercel. Gunakan pengaturan default; tidak perlu build command.
-3. Buat database Redis dari integrasi Upstash di Vercel, lalu atur `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` sebagai environment variables project. Jangan commit nilai rahasia ini.
+3. Buat database Redis dari integrasi Upstash di Vercel. Endpoint penghitung menerima `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` atau `UPSTASH_REDIS_KV_REST_API_URL`/`UPSTASH_REDIS_KV_REST_API_TOKEN` yang dibuat integrasi Vercel. Jangan commit nilai rahasia ini.
 4. Deploy. Vercel menyajikan halaman kalender, endpoint serverless baca-saja `/api/calendar`, dan penghitung kunjungan `/api/visitors`.
 
 Penghitung di pojok kanan atas mencatat setiap pemuatan halaman, termasuk refresh, ke satu counter bersama per hari berdasarkan zona waktu Singkawang (Asia/Pontianak). Tanpa konfigurasi Upstash, angka akan ditampilkan sebagai tidak tersedia. Server pengembangan Python lokal tidak menyimpan counter bersama.
