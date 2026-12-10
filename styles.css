@@ -41,23 +41,23 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
   border-right: 1px solid #edf0ee;
 }
 
-.brand { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; }
-.brand-home { flex: 0 0 40%; min-width: 0; }
-.brand-logo { display: block; width: 100%; height: 58px; object-fit: contain; }
-.brand-shortcuts { display: grid; min-width: 0; flex: 1; gap: 4px; }
-.brand-shortcut { display: flex; min-height: 25px; flex-direction: column; justify-content: center; padding: 3px 6px; border: 1px solid #245c4b; border-radius: 5px; background: #286c53; box-shadow: 0 2px 6px rgba(37, 56, 47, 0.16); color: #fff; font-size: 9px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
-.brand-shortcut small { margin-top: 2px; color: #e6f4eb; font-size: 8px; font-weight: 500; }
-.brand-contact { flex-direction: row; align-items: center; gap: 4px; }
-.brand-whatsapp-icon { width: 17px; height: 17px; flex: 0 0 auto; color: #fff; }
+.brand { display: flex; width: 100%; flex-direction: column; align-items: stretch; gap: 12px; padding: 0; }
+.brand-home { display: flex; width: 100%; align-items: center; justify-content: center; }
+.brand-logo { display: block; width: 100%; height: 96px; object-fit: contain; }
+.brand-shortcuts { display: grid; min-width: 0; gap: 8px; }
+.brand-shortcut { display: flex; min-height: 43px; align-items: center; gap: 9px; padding: 7px 11px; border: 1px solid #cbded1; border-radius: 8px; background: #fff; color: #245c4b; font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; transition: background .15s, border-color .15s, box-shadow .15s; }
+.brand-shortcut small { display: block; margin-top: 3px; color: #52635a; font-size: 9px; font-weight: 600; }
+.brand-contact { border-color: #145d31; background: #167a3e; box-shadow: 0 3px 9px rgba(22, 122, 62, 0.2); color: #fff; }
+.brand-contact:hover { border-color: #0f582a; background: #126b33; box-shadow: 0 4px 11px rgba(22, 122, 62, 0.26); }
+.brand-contact small { color: #eff8f1; }
 .brand-contact-copy { display: grid; min-width: 0; gap: 2px; }
-.brand-contact-copy small { margin-top: 0; }
-.brand-contact { border-color: #145d31; background: #167a3e; }
-.brand-location { flex-direction: row; align-items: center; gap: 5px; }
-.brand-location-icon { width: 16px; height: 16px; flex: 0 0 auto; color: #fff; }
-.brand-shortcut:hover { background: #1f5b46; }
-.brand-contact:hover { background: #126b33; }
+.brand-contact-copy > span { font-size: 11px; }
+.brand-whatsapp-icon { width: 20px; height: 20px; flex: 0 0 auto; color: #fff; }
+.brand-location { border-color: #286c53; background: #fff; color: #245c4b; }
+.brand-location:hover { border-color: #1d5b44; background: #f0f7f2; box-shadow: 0 2px 7px rgba(37, 56, 47, 0.08); }
+.brand-location-icon { width: 19px; height: 19px; flex: 0 0 auto; color: #286c53; }
 .brand-shortcut:focus-visible { outline: 2px solid #db9a52; outline-offset: 2px; }
-.sidebar-section-label { margin: 53px 10px 12px; color: #9aa39f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
+.sidebar-section-label { margin: 27px 10px 12px; color: #9aa39f; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 .side-nav { display: grid; gap: 5px; }
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 0 11px; border-radius: 8px; color: #7d8782; font-size: 12px; font-weight: 600; }
 .nav-link svg { width: 18px; height: 18px; }
@@ -179,9 +179,6 @@ h2, p { margin: 0; }
 
 @media (max-width: 1100px) {
   .sidebar { width: 205px; }
-  .brand-shortcut { padding-right: 4px; padding-left: 4px; font-size: 7px; }
-  .brand-shortcut small { font-size: 6px; }
-  .brand-whatsapp-icon { width: 15px; height: 15px; }
   .main-content { margin-left: 205px; padding-right: 25px; padding-left: 25px; }
   .calendar-card { padding-right: 13px; padding-left: 13px; }
   .calendar-grid { grid-auto-rows: minmax(73px, 1fr); }
@@ -189,22 +186,32 @@ h2, p { margin: 0; }
 }
 
 @media (max-width: 820px) {
-  .sidebar { position: static; width: auto; height: 59px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 18px; border-right: 0; border-bottom: 1px solid #edf0ee; }
-  .brand { width: auto; min-width: 0; flex: 1; }
-  .brand-home { flex-basis: 40%; }
-  .brand-logo { height: 52px; }
-  .brand-shortcut { font-size: 8px; }
-  .brand-shortcut small { font-size: 7px; }
-  .brand-whatsapp-icon { width: 17px; height: 17px; }
+  .sidebar { position: static; width: auto; min-height: 82px; flex-direction: row; align-items: center; justify-content: space-between; padding: 7px 15px; border-right: 0; border-bottom: 1px solid #edf0ee; }
+  .brand { width: auto; min-width: 0; flex: 1; flex-direction: row; align-items: center; gap: 10px; }
+  .brand-home { width: auto; flex: 0 0 clamp(110px, 30vw, 185px); }
+  .brand-logo { height: 60px; }
+  .brand-shortcut { min-height: 34px; padding: 5px 9px; font-size: 10px; }
+  .brand-shortcut small { font-size: 8px; }
+  .brand-contact { gap: 7px; }
+  .brand-contact-copy > span { font-size: 10px; }
+  .brand-whatsapp-icon { width: 18px; height: 18px; }
+  .brand-location { gap: 7px; }
+  .brand-location-icon { width: 17px; height: 17px; }
   .sidebar-section-label, .side-nav, .connection-card, .sidebar-version { display: none; }
-  .sidebar-bottom { display: block; margin: 0; }
+  .sidebar-bottom { display: none; }
   .main-content { margin-left: 0; padding-right: 20px; padding-left: 20px; }
 }
 
 @media (max-width: 340px) {
-  .brand-shortcut { font-size: 7px; }
-  .brand-shortcut small { font-size: 6px; }
-  .brand-whatsapp-icon { width: 15px; height: 15px; }
+  .sidebar { padding-right: 10px; padding-left: 10px; }
+  .brand { gap: 7px; }
+  .brand-home { flex-basis: 100px; }
+  .brand-shortcut { min-height: 32px; padding: 4px 7px; font-size: 9px; }
+  .brand-shortcut small { font-size: 7px; }
+  .brand-contact { gap: 5px; }
+  .brand-whatsapp-icon { width: 16px; height: 16px; }
+  .brand-location { gap: 5px; }
+  .brand-location-icon { width: 15px; height: 15px; }
 }
 
 @media (max-width: 560px) {

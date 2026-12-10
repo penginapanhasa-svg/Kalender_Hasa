@@ -21,6 +21,7 @@ const elements = {
   bookingDetails: document.querySelector("#booking-details"),
   bookingRateSummary: document.querySelector("#booking-rate-summary"),
   bookingTotal: document.querySelector("#booking-total"),
+  bookingTotalLabel: document.querySelector("#booking-total-label"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
   locationLink: document.querySelector("#location-link"),
   shareLocationButton: document.querySelector("#share-location-button"),
@@ -159,6 +160,27 @@ function renderBookingQuote() {
     return;
   }
 
+  if (nights > 14) {
+    elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · Tarif bulanan.`;
+    elements.bookingTotalLabel.textContent = "Tarif dan ketersediaan";
+    elements.bookingTotal.textContent = "Konfirmasi via WhatsApp";
+    elements.bookingDetails.hidden = false;
+    elements.bookingStatus.textContent = "Masa inap lebih dari 14 malam dihitung bulanan. Harga dan ketersediaan kamar perlu dikonfirmasi melalui WhatsApp.";
+    elements.bookingStatus.classList.add("unknown");
+    const message = [
+      "Halo Penginapan Hasa, saya ingin menanyakan pemesanan bulanan.",
+      `Check-in: ${formatBookingDate(checkInValue)}`,
+      `Check-out: ${formatBookingDate(checkOutValue)}`,
+      `Jumlah kamar: ${roomCount}`,
+      `Lama menginap: ${nights} malam`,
+      "Mohon informasikan tarif bulanan dan konfirmasi ketersediaan kamar.",
+    ].join("\n");
+    elements.bookingWhatsApp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+    elements.bookingWhatsApp.hidden = false;
+    return;
+  }
+
+  elements.bookingTotalLabel.textContent = "Estimasi total";
   let holidayNights = 0;
   for (let night = 0; night < nights; night += 1) {
     if (isHolidayNight(checkInTimestamp + night * DAY_MS)) holidayNights += 1;

@@ -9,8 +9,8 @@
       content="Kalender ketersediaan harian kamar Almaheera dan Deenaya, terhubung ke Google Sheets."
     />
     <title>Penginapan Hasa — Kalender</title>
-    <link rel="stylesheet" href="./styles.css?v=16" />
-    <script src="./app.js?v=9" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=17" />
+    <script src="./app.js?v=10" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -156,7 +156,7 @@
             <div class="booking-details" id="booking-details" hidden>
               <p id="booking-rate-summary"></p>
               <div class="booking-total">
-                <span>Estimasi total</span>
+                <span id="booking-total-label">Estimasi total</span>
                 <strong id="booking-total">—</strong>
               </div>
               <a
@@ -170,7 +170,7 @@
             </div>
           </div>
           <p class="booking-disclaimer">
-            Ini hanya simulasi; pemesanan belum tercatat sampai dikonfirmasi melalui WhatsApp. Untuk lebih dari 2 kamar, harga hanya estimasi dan ketersediaan perlu dikonfirmasi manual.
+            Ini hanya simulasi; pemesanan belum tercatat sampai dikonfirmasi melalui WhatsApp. Untuk masa inap lebih dari 14 malam, tarif bulanan dan ketersediaan kamar dikonfirmasi melalui WhatsApp. Untuk lebih dari 2 kamar, ketersediaan juga perlu dikonfirmasi manual.
           </p>
         </section>
 
