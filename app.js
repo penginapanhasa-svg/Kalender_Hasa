@@ -22,6 +22,9 @@ const elements = {
   bookingRateSummary: document.querySelector("#booking-rate-summary"),
   bookingTotal: document.querySelector("#booking-total"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
+  locationLink: document.querySelector("#location-link"),
+  shareLocationButton: document.querySelector("#share-location-button"),
+  shareLocationStatus: document.querySelector("#share-location-status"),
 };
 
 let records = [];
@@ -401,6 +404,39 @@ document.querySelector("#current-month").addEventListener("click", () => {
   }
 });
 elements.refreshButton.addEventListener("click", loadData);
+
+async function shareLocation() {
+  const shareData = {
+    title: "Lokasi Penginapan Hasa",
+    text: "Lokasi Penginapan Hasa di Singkawang.",
+    url: elements.locationLink.href,
+  };
+  elements.shareLocationButton.disabled = true;
+
+  try {
+    if (typeof navigator.share === "function") {
+      await navigator.share(shareData);
+      elements.shareLocationStatus.textContent = "Lokasi berhasil dibagikan.";
+    } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(shareData.url);
+      elements.shareLocationStatus.textContent = "Tautan lokasi berhasil disalin.";
+    } else {
+      elements.shareLocationStatus.textContent = "Browser tidak mendukung berbagi atau menyalin tautan lokasi.";
+    }
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      elements.shareLocationStatus.textContent = "Berbagi lokasi dibatalkan.";
+    } else {
+      console.error("Gagal membagikan lokasi:", error);
+      elements.shareLocationStatus.textContent = "Lokasi gagal dibagikan. Silakan coba tautan Google Maps.";
+    }
+  } finally {
+    elements.shareLocationStatus.hidden = false;
+    elements.shareLocationButton.disabled = false;
+  }
+}
+
+elements.shareLocationButton.addEventListener("click", shareLocation);
 
 function updateCheckoutMinimum() {
   const checkInValue = elements.bookingCheckIn.value;

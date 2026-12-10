@@ -9,8 +9,8 @@
       content="Kalender ketersediaan harian kamar Almaheera dan Deenaya, terhubung ke Google Sheets."
     />
     <title>Penginapan Hasa — Kalender</title>
-    <link rel="stylesheet" href="./styles.css?v=13" />
-    <script src="./app.js?v=8" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=16" />
+    <script src="./app.js?v=9" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -37,12 +37,18 @@
               </span>
             </a>
             <a
-              class="brand-shortcut"
+              class="brand-shortcut brand-location"
               href="https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Cek lokasi Penginapan Hasa di Google Maps"
-            >Cek lokasi</a>
+            >
+              <svg class="brand-location-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"></path>
+                <circle cx="12" cy="10" r="2.3"></circle>
+              </svg>
+              <span>Cek lokasi</span>
+            </a>
           </nav>
         </div>
 
@@ -177,6 +183,7 @@
             </div>
             <a
               class="location-link"
+              id="location-link"
               href="https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw"
               target="_blank"
               rel="noopener noreferrer"
@@ -203,6 +210,18 @@
                 rel="noopener noreferrer"
               >Singkawang Grand Mall</a>
             </span>
+          </div>
+          <div class="location-share">
+            <button class="location-share-button" id="share-location-button" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <path d="m8.7 10.6 6.6-4.2M8.7 13.4l6.6 4.2"></path>
+              </svg>
+              <span>Bagikan lokasi</span>
+            </button>
+            <p class="location-share-status" id="share-location-status" role="status" aria-live="polite" hidden></p>
           </div>
         </section>
 
