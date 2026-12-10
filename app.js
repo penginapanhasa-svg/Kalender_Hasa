@@ -23,6 +23,8 @@ const elements = {
 let records = [];
 let selectedDateKey = "";
 let visibleMonth = new Date();
+const AUTO_REFRESH_INTERVAL_MS = 30000;
+let autoRefreshTimer = null;
 visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
 
 function dateKey(date) {
@@ -185,7 +187,10 @@ async function loadData() {
   try {
     let response;
     try {
-      response = await fetch("/api/calendar", { cache: "no-store" });
+      response = await fetch(`/api/calendar?ts=${Date.now()}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      });
     } catch {
       throw new Error("Server kalender tidak berjalan. Jalankan `python dev_server.py` atau `npx vercel dev`.");
     }
@@ -238,4 +243,18 @@ document.querySelector("#current-month").addEventListener("click", () => {
 });
 elements.refreshButton.addEventListener("click", loadData);
 
+function startAutoRefresh() {
+  if (autoRefreshTimer) window.clearInterval(autoRefreshTimer);
+  autoRefreshTimer = window.setInterval(() => {
+    if (document.visibilityState === "visible") loadData();
+  }, AUTO_REFRESH_INTERVAL_MS);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") loadData();
+});
+
+window.addEventListener("online", loadData);
+
 loadData();
+startAutoRefresh();

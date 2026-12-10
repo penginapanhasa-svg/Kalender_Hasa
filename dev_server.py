@@ -24,7 +24,10 @@ def parse_sheet_date(value: str) -> date:
 
 
 def load_calendar_records() -> list[dict[str, object]]:
-    request = Request(CSV_URL, headers={"User-Agent": "HASa local calendar"})
+    request = Request(CSV_URL, headers={
+        "User-Agent": "HASa local calendar",
+        "Cache-Control": "no-cache",
+    })
     with urlopen(request, timeout=10) as upstream:
         contents = upstream.read().decode("utf-8-sig")
 

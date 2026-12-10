@@ -122,7 +122,11 @@ module.exports = async function handler(request, response) {
 
   try {
     const upstream = await fetch(CSV_URL, {
-      headers: { Accept: "text/csv" },
+      headers: {
+        Accept: "text/csv",
+        "Cache-Control": "no-cache",
+      },
+      cache: "no-store",
       signal: controller.signal,
     });
     if (!upstream.ok) {
@@ -132,7 +136,7 @@ module.exports = async function handler(request, response) {
     const bookings = rowsToBookings(await upstream.text());
     const records = bookingsToRecords(bookings);
 
-    response.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=300");
+    response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     return response.status(200).json({ records });
   } catch (error) {
     console.error("Gagal membaca data kamar Google Sheets:", error);
