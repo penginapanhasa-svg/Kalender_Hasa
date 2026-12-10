@@ -193,8 +193,9 @@ function renderBookingQuote() {
     return;
   }
 
+  const stayPeriodSummary = `Check-in: ${formatBookingDate(checkInValue)} · Check-out: ${formatBookingDate(checkOutValue)} · ${nights} malam · ${roomCount} kamar`;
   if (nights > 14) {
-    elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · Tarif bulanan.`;
+    elements.bookingRateSummary.textContent = `${stayPeriodSummary} · Tarif bulanan.`;
     elements.bookingTotalLabel.textContent = "Tarif dan ketersediaan";
     elements.bookingTotal.textContent = "Konfirmasi via WhatsApp";
     elements.bookingDetails.hidden = false;
@@ -227,20 +228,8 @@ function renderBookingQuote() {
     : nights <= 2 ? 180000 : nights <= 7 ? 150000 : 100000;
   const holidaySurcharge = holidayNights > 0 && nights > 2 ? HOLIDAY_SURCHARGE : 0;
   const regularRateNights = nights - specialRateNights;
-  const rateDetails = [];
-  if (specialRateNights > 0) {
-    rateDetails.push(`${specialRateNights} malam × ${formatCurrency(SPECIAL_NIGHTLY_RATE)} per kamar (31 Desember 2026)`);
-  }
-  if (regularRateNights > 0) {
-    rateDetails.push(`${regularRateNights} malam × ${formatCurrency(nightlyRate)} per kamar`);
-  }
-  if (holidaySurcharge > 0) {
-    rateDetails.push(`Biaya hari libur ${formatCurrency(HOLIDAY_SURCHARGE)} sekali per pesanan`);
-  }
   const total = (regularRateNights * nightlyRate + specialRateNights * SPECIAL_NIGHTLY_RATE) * roomCount + holidaySurcharge;
-  elements.bookingRateSummary.textContent = specialRateNights > 0
-    ? `${nights} malam · ${roomCount} kamar.`
-    : `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")}.`;
+  elements.bookingRateSummary.textContent = `${stayPeriodSummary}.`;
   elements.bookingTotal.textContent = formatCurrency(total);
   elements.bookingDetails.hidden = false;
 
@@ -268,7 +257,7 @@ function renderBookingQuote() {
     return;
   }
 
-  elements.bookingStatus.textContent = "Kamar Anda tersedia.";
+  elements.bookingStatus.textContent = "Kamarmu tersedia.";
   elements.bookingStatus.classList.add("available");
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
@@ -276,7 +265,6 @@ function renderBookingQuote() {
     `Check-out: ${formatBookingDate(checkOutValue)}`,
     `Jumlah kamar: ${roomCount}`,
     `Lama menginap: ${nights} malam`,
-    `Rincian harga: ${rateDetails.join(" + ")}`,
     `Estimasi total: ${formatCurrency(total)}`,
     "Mohon konfirmasi pemesanan ini.",
   ].join("\n");
