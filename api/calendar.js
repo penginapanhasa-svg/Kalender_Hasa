@@ -1,0 +1,146 @@
+const SHEET_ID = "1z4kvC14xiNYgykv_8X3R70SGmDsIK2yUWZn7b1YYTOI";
+const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20E%2CF%2CG`;
+const ROOM_NAMES = ["Almaheera", "Deenaya"];
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+      } else {
+        field += character;
+      }
+    } else if (character === '"' && field.length === 0) {
+      quoted = true;
+    } else if (character === ",") {
+      row.push(field);
+      field = "";
+    } else if (character === "\n" || character === "\r") {
+      row.push(field);
+      if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+      row = [];
+      field = "";
+      if (character === "\r" && text[index + 1] === "\n") index += 1;
+    } else {
+      field += character;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+  }
+  return rows;
+}
+
+function parseSheetDate(value) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value || "").trim());
+  if (!match) return null;
+
+  const [, day, month, year] = match;
+  const timestamp = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  const date = new Date(timestamp);
+  if (date.getUTCDate() !== Number(day) || date.getUTCMonth() !== Number(month) - 1) return null;
+  return timestamp;
+}
+
+function rowsToBookings(csv) {
+  const rows = parseCsv(csv);
+  if (rows.length < 2) throw new Error("Data pemesanan kosong.");
+
+  const headers = rows[0].map((header) => header.replace(/^\uFEFF/, "").trim());
+  const column = (name) => headers.indexOf(name);
+  const required = ["Check_in", "Check_out", "label_kalendar"];
+
+  const missing = required.filter((name) => column(name) === -1);
+  if (missing.length) {
+    throw new Error(`Kolom spreadsheet tidak sesuai: ${missing.join(", ")}.`);
+  }
+
+  return rows.slice(1).flatMap((cells) => {
+    const room = String(cells[column("label_kalendar")] || "").trim();
+    if (!ROOM_NAMES.includes(room)) return [];
+
+    const checkIn = parseSheetDate(cells[column("Check_in")]);
+    const checkOut = parseSheetDate(cells[column("Check_out")]);
+    if (checkIn === null || checkOut === null || checkOut <= checkIn) {
+      throw new Error(`Tanggal pemesanan untuk kamar ${room} tidak valid.`);
+    }
+    return [{ room, checkIn, checkOut }];
+  });
+}
+
+function bookingsToRecords(bookings) {
+  if (bookings.length === 0) throw new Error("Tidak ada pemesanan untuk Almaheera atau Deenaya.");
+
+  const firstDay = Math.min(...bookings.map((booking) => booking.checkIn));
+  const lastDay = Math.max(...bookings.map((booking) => booking.checkOut));
+  const records = [];
+
+  for (let timestamp = firstDay; timestamp <= lastDay; timestamp += 86400000) {
+    const date = new Date(timestamp);
+    const dateKey = date.toISOString().slice(0, 10);
+    const occupiedRooms = Object.fromEntries(ROOM_NAMES.map((room) => [
+      room,
+      bookings.some((booking) => (
+        booking.room === room && booking.checkIn <= timestamp && booking.checkOut > timestamp
+      )),
+    ]));
+    const totalOccupied = ROOM_NAMES.filter((room) => occupiedRooms[room]).length;
+
+    records.push({
+      date: dateKey,
+      weekday: new Intl.DateTimeFormat("id-ID", { weekday: "long", timeZone: "UTC" }).format(date),
+      rooms: occupiedRooms,
+      totalCapacity: ROOM_NAMES.length,
+      totalOccupied,
+      totalOccupancy: (totalOccupied / ROOM_NAMES.length) * 100,
+    });
+  }
+
+  return records;
+}
+
+module.exports = async function handler(request, response) {
+  if (request.method !== "GET") {
+    response.setHeader("Allow", "GET");
+    return response.status(405).json({ error: "Metode tidak diizinkan." });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const upstream = await fetch(CSV_URL, {
+      headers: { Accept: "text/csv" },
+      signal: controller.signal,
+    });
+    if (!upstream.ok) {
+      throw new Error(`Google Sheets merespons dengan status ${upstream.status}.`);
+    }
+
+    const bookings = rowsToBookings(await upstream.text());
+    const records = bookingsToRecords(bookings);
+
+    response.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=300");
+    return response.status(200).json({ records });
+  } catch (error) {
+    console.error("Gagal membaca data kamar Google Sheets:", error);
+    const message = error.name === "AbortError"
+      ? "Waktu tunggu untuk membaca Google Sheets habis."
+      : "Tidak dapat membaca data Google Sheets. Periksa akses berbagi spreadsheet.";
+    return response.status(502).json({ error: message });
+  } finally {
+    clearTimeout(timeout);
+  }
+};

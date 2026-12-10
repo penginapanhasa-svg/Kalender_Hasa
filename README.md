@@ -1,0 +1,32 @@
+# Kalender Penginapan Hasa
+
+Kalender ketersediaan dua kamar, Almaheera dan Deenaya, yang membaca pemesanan dari Google Sheets. Aplikasi ini tidak memiliki fungsi untuk mengubah spreadsheet dan tidak menyalin data sheet ke repository.
+
+## Jalankan lokal
+
+Python 3 sudah cukup; tidak perlu memasang paket tambahan. Buka terminal di folder project dan jalankan:
+
+```bash
+cd D:\Kalender_Hasa
+python dev_server.py
+```
+
+Buka http://127.0.0.1:8000. Biarkan terminal tetap berjalan selama kalender digunakan. Jangan membuka `index.html` dengan klik ganda karena halaman perlu endpoint API untuk memuat data.
+
+Jika ingin menjalankan lewat Vercel CLI, Node.js LTS diperlukan:
+
+```bash
+npx vercel dev
+```
+
+## Deploy ke GitHub dan Vercel
+
+1. Unggah file project ini ke repository GitHub.
+2. Impor repository tersebut di Vercel. Gunakan pengaturan default; tidak perlu build command atau environment variable.
+3. Deploy. Vercel menyajikan halaman kalender dan endpoint serverless baca-saja `/api/calendar`.
+
+API membaca hanya kolom `Check_in`, `Check_out`, dan `label_kalendar` dari tab `Booking` untuk kamar Almaheera dan Deenaya. Tanggal menginap dihitung dari tanggal check-in hingga sebelum tanggal check-out. Nama tamu, nomor telepon, pembayaran, dan data kamar lain tidak dikirim ke aplikasi.
+
+**Privasi:** spreadsheet ini berisi nomor telepon tamu. Jangan ubah aksesnya menjadi publik hanya agar kalender berfungsi: akses publik dapat membuka tab lain, terlepas dari data yang dipilih API kalender. Sumber saat ini hanya dapat dibaca jika spreadsheet memang sudah dapat diakses publik. Untuk penggunaan privat dengan login dan popup kontak, spreadsheet perlu dibatasi dan backend Vercel perlu dikonfigurasi untuk membacanya dengan kredensial read-only; fitur tersebut belum diaktifkan.
+
+Browser hanya mengakses endpoint project sendiri; endpoint mengambil data kalender dari Google Sheets dan menyimpan cache singkat.
