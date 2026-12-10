@@ -60,16 +60,11 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
 .topbar { display: flex; height: 66px; align-items: center; justify-content: space-between; border-bottom: 1px solid #e8ece9; }
 .breadcrumb { display: flex; align-items: center; gap: 10px; color: #9aa39f; font-size: 11px; }
 .breadcrumb strong { color: #4a5751; font-weight: 600; }
-.topbar-right { display: flex; align-items: center; gap: 23px; }
+.topbar-right { display: flex; align-items: center; gap: 12px; }
 .live-status { display: inline-flex; align-items: center; gap: 8px; color: #63716a; font-size: 10px; font-weight: 600; }
 .live-status span { width: 6px; height: 6px; }
 
-.page-heading { display: flex; align-items: end; justify-content: space-between; margin: 31px 0 22px; }
-.eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; color: #84918a; font-size: 9px; font-weight: 700; letter-spacing: 1.5px; }
-.eyebrow-line { width: 15px; height: 2px; border-radius: 4px; background: #4b9b76; }
-h1, h2, p { margin: 0; }
-h1 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: clamp(22px, 2.2vw, 29px); font-weight: 700; letter-spacing: -1.05px; }
-.page-heading p { margin-top: 6px; color: var(--muted); font-size: 11px; }
+h2, p { margin: 0; }
 .refresh-button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #e4e9e6; border-radius: 7px; background: #fff; color: #52635a; cursor: pointer; font-size: 10px; font-weight: 600; transition: background .15s, border-color .15s; }
 .refresh-button:hover { border-color: #b7d2c3; background: #f5faf6; }
 .refresh-button:disabled { cursor: wait; opacity: .65; }
@@ -165,8 +160,6 @@ h1 { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: cl
   .topbar-right { gap: 10px; }
   .live-status { font-size: 0; gap: 0; }
   .live-status span { width: 7px; height: 7px; }
-  .page-heading { align-items: start; gap: 10px; margin-top: 24px; }
-  .page-heading p { max-width: 230px; line-height: 1.5; }
   .refresh-button { gap: 0; padding: 8px; }
   .refresh-button span { display: none; }
   .today-card { padding: 13px 12px; }
