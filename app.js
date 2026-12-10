@@ -37,6 +37,8 @@ const AUTO_REFRESH_INTERVAL_MS = 30000;
 const DAY_MS = 86400000;
 const WHATSAPP_NUMBER = "6285754898215";
 const HOLIDAY_SURCHARGE = 100000;
+const SPECIAL_RATE_DATE = "2026-12-31";
+const SPECIAL_NIGHTLY_RATE = 230000;
 const LOCATION_MARKERS = [
   { name: "Penginapan Hasa", latitude: 0.898158, longitude: 108.963624, labelDirection: "top" },
   { name: "Singkawang Grand Mall", latitude: 0.8985222, longitude: 108.9693142, labelDirection: "right" },
@@ -189,19 +191,29 @@ function renderBookingQuote() {
 
   elements.bookingTotalLabel.textContent = "Estimasi total";
   let holidayNights = 0;
+  let specialRateNights = 0;
   for (let night = 0; night < nights; night += 1) {
-    if (isHolidayNight(checkInTimestamp + night * DAY_MS)) holidayNights += 1;
+    const nightTimestamp = checkInTimestamp + night * DAY_MS;
+    if (isHolidayNight(nightTimestamp)) holidayNights += 1;
+    if (dateKeyFromTimestamp(nightTimestamp) === SPECIAL_RATE_DATE) specialRateNights += 1;
   }
   const isShortHolidayStay = holidayNights > 0 && nights <= 2;
   const nightlyRate = isShortHolidayStay
     ? 200000
     : nights <= 2 ? 180000 : nights <= 7 ? 150000 : 100000;
   const holidaySurcharge = holidayNights > 0 && nights > 2 ? HOLIDAY_SURCHARGE : 0;
-  const rateDetails = [`${nights} malam × ${formatCurrency(nightlyRate)} per kamar`];
+  const regularRateNights = nights - specialRateNights;
+  const rateDetails = [];
+  if (specialRateNights > 0) {
+    rateDetails.push(`${specialRateNights} malam × ${formatCurrency(SPECIAL_NIGHTLY_RATE)} per kamar (31 Desember 2026)`);
+  }
+  if (regularRateNights > 0) {
+    rateDetails.push(`${regularRateNights} malam × ${formatCurrency(nightlyRate)} per kamar`);
+  }
   if (holidaySurcharge > 0) {
     rateDetails.push(`Biaya hari libur ${formatCurrency(HOLIDAY_SURCHARGE)} sekali per pesanan`);
   }
-  const total = nights * nightlyRate * roomCount + holidaySurcharge;
+  const total = (regularRateNights * nightlyRate + specialRateNights * SPECIAL_NIGHTLY_RATE) * roomCount + holidaySurcharge;
   elements.bookingRateSummary.textContent = `${nights} malam · ${roomCount} kamar · ${rateDetails.join(" + ")}.`;
   elements.bookingTotal.textContent = formatCurrency(total);
   elements.bookingDetails.hidden = false;
