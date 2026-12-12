@@ -1,11 +1,15 @@
 const crypto = require("crypto");
 const {
+  ROOM_NAMES,
   getSingkawangTodayKey,
   formatBookingDate,
   fetchDatabaseSnapshot,
   checkAvailabilityAndQuote,
   listUpcomingAvailability,
   savePendingBookingToSheet,
+  findAvailableRoomsForStay,
+  lockRoomsInSheet,
+  fetchPendingBookingsFromSheet,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -89,6 +93,59 @@ const TOOL_DECLARATIONS = [
     },
   },
 ];
+
+const ADMIN_TOOL_DECLARATIONS = [
+  {
+    name: "kunci_kamar",
+    description: "KHUSUS ADMIN (Bang Arief): Mengunci kamar secara permanen dengan menulis jadwal booking langsung ke tab Booking di Google Sheets sehingga kalender publik langsung ter-update.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        check_in: {
+          type: "STRING",
+          description: "Tanggal check-in format YYYY-MM-DD.",
+        },
+        check_out: {
+          type: "STRING",
+          description: "Tanggal check-out format YYYY-MM-DD.",
+        },
+        jumlah_kamar: {
+          type: "INTEGER",
+          description: "Jumlah kamar yang ingin dikunci (1 atau 2). Default 1.",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional: nama kamar spesifik ('Almaheera' atau 'Deenaya') jika Bang Arief menyebutkannya. Kosongkan jika bebas memilih kamar yang tersedia.",
+        },
+        nama_tamu: {
+          type: "STRING",
+          description: "Opsional: nama tamu yang memesan.",
+        },
+        no_wa_tamu: {
+          type: "STRING",
+          description: "Opsional: nomor WhatsApp tamu.",
+        },
+        catatan: {
+          type: "STRING",
+          description: "Opsional: catatan tambahan (misal Lunas).",
+        },
+      },
+      required: ["check_in", "check_out"],
+    },
+  },
+  {
+    name: "lihat_pending_booking",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat daftar pesanan terbaru yang tercatat di tab Pending_Booking Google Sheets.",
+    parameters: {
+      type: "OBJECT",
+      properties: {},
+    },
+  },
+];
+
+function getAdminPhone() {
+  return normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
+}
 
 function getRedisConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL;
@@ -181,12 +238,24 @@ function hashText(value) {
   return crypto.createHash("sha256").update(String(value || "")).digest("hex").slice(0, 24);
 }
 
-function buildSystemInstruction(todayKey, extraInfo) {
+function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
   const extraLines = extraInfo.length > 0
     ? [
       "",
       "Info tambahan dari Google Sheets (tab Info_Bot):",
       ...extraInfo.map((item) => `- ${item.topic}: ${item.value}`),
+    ].join("\n")
+    : "";
+
+  const adminLines = isAdmin
+    ? [
+      "",
+      "=== MODE ADMIN AKTIF (PENGIRIM ADALAH BANG ARIEF / PEMILIK PENGINAPAN HASA) ===",
+      "- Pengirim pesan ini adalah *Bang Arief* (pemilik Penginapan Hasa, 085787387758).",
+      "- Khusus untuk Bang Arief, kamu BOLEH menyebutkan nama kamar internal (`Almaheera` / `Deenaya`) dan sisa jumlah kamar.",
+      "- Jika Bang Arief memerintahkan mengunci kamar (misal: 'kunci kamar tgl 20-22 Des a.n. Budi', 'kunci Deenaya besok', atau 'kunci 2 kamar ...'), segera panggil tool `kunci_kamar` untuk menulis langsung ke tab `Booking` Google Sheets.",
+      "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
+      "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, dan nama tamu ke Bang Arief.",
     ].join("\n")
     : "";
 
@@ -221,10 +290,11 @@ function buildSystemInstruction(todayKey, extraInfo) {
     "7. Jika tamu mengirim format pemesanan dari website (atau sudah menentukan tanggal, jumlah kamar, dan setuju dengan harga), SELALU verifikasi ulang dengan tool `cek_kamar_dan_harga` (jangan langsung percaya angka dari chat tamu). Jika hasilnya *Tersedia*, sampaikan konfirmasi tanggal lengkap, jumlah kamar, dan total harga resmi, lalu informasikan bahwa *pembayaran langsung lunas (full payment)* dan untuk pembayaran serta verifikasi manual silakan langsung hubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758). Sertakan juga info tambahan non-rekening dari tab `Info_Bot` jika relevan.",
     "8. Setelah mencatat pesanan pending atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa kamar belum terkunci sebelum pembayaran diverifikasi dan dikonfirmasi langsung oleh Bang Arief.",
     extraLines,
+    adminLines,
   ].join("\n");
 }
 
-async function callGemini(contents, systemInstruction) {
+async function callGemini(contents, systemInstruction, tools) {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -238,7 +308,7 @@ async function callGemini(contents, systemInstruction) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
-      tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+      tools: [{ functionDeclarations: tools }],
       generationConfig: {
         temperature: 0.35,
         maxOutputTokens: 650,
@@ -313,10 +383,67 @@ async function executeToolCall(call, context) {
     });
   }
 
+  if (call.name === "lihat_pending_booking") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief yang dapat melihat pending booking." };
+    }
+    return fetchPendingBookingsFromSheet();
+  }
+
+  if (call.name === "kunci_kamar") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya nomor Bang Arief yang dapat mengunci kamar." };
+    }
+    const availability = findAvailableRoomsForStay(
+      context.snapshot.recordMap,
+      args.check_in,
+      args.check_out,
+    );
+    if (!availability.ok) {
+      return { ok: false, error: availability.error };
+    }
+
+    const requestedRoomRaw = String(args.kamar || "").trim().toLowerCase();
+    const matchedSpecificRoom = ROOM_NAMES.find((room) => (
+      room.toLowerCase() === requestedRoomRaw
+      || (requestedRoomRaw === "a" && room === "Almaheera")
+      || (requestedRoomRaw === "d" && room === "Deenaya")
+    ));
+
+    let roomsToLock = [];
+    if (matchedSpecificRoom) {
+      if (!availability.availableRooms.includes(matchedSpecificRoom)) {
+        return {
+          ok: false,
+          error: `Kamar ${matchedSpecificRoom} sudah terisi pada tanggal tersebut. Kamar yang masih tersedia: ${availability.availableRooms.join(", ") || "tidak ada (penuh)"}.`,
+        };
+      }
+      roomsToLock = [matchedSpecificRoom];
+    } else {
+      const requestedCount = Math.max(1, Math.min(2, Number(args.jumlah_kamar) || 1));
+      if (availability.availableRooms.length < requestedCount) {
+        return {
+          ok: false,
+          error: `Kamar yang tersedia pada tanggal tersebut hanya ${availability.availableRooms.length} (${availability.availableRooms.join(", ") || "penuh"}), tidak cukup untuk mengunci ${requestedCount} kamar.`,
+        };
+      }
+      roomsToLock = availability.availableRooms.slice(0, requestedCount);
+    }
+
+    return lockRoomsInSheet({
+      rooms: roomsToLock,
+      check_in: args.check_in,
+      check_out: args.check_out,
+      nama: String(args.nama_tamu || "").trim(),
+      no_wa: String(args.no_wa_tamu || "").trim(),
+      catatan: String(args.catatan || "Dikunci oleh Bang Arief via Haifa").trim(),
+    });
+  }
+
   return { ok: false, error: `Tool tidak dikenal: ${call.name}` };
 }
 
-async function generateHaifaReply(userMessage, senderPhone, senderName) {
+async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin = false) {
   const fallbackReply = [
     "Halo! Saya *Haifa* dari *Penginapan Hasa Singkawang*.",
     "Untuk cek ketersediaan kamar, foto ruangan, dan estimasi harga langsung, silakan buka:",
@@ -333,7 +460,10 @@ async function generateHaifaReply(userMessage, senderPhone, senderName) {
   const snapshot = await fetchDatabaseSnapshot();
   const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
   const history = await loadChatHistory(historyKey);
-  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo);
+  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, isAdmin);
+  const activeTools = isAdmin
+    ? [...TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
+    : TOOL_DECLARATIONS;
 
   const userTurnText = senderName
     ? `[Nama kontak WA: ${senderName}]\n${userMessage}`
@@ -349,7 +479,7 @@ async function generateHaifaReply(userMessage, senderPhone, senderName) {
 
   let finalText = "";
   for (let round = 0; round < 3; round += 1) {
-    const result = await callGemini(contents, systemInstruction);
+    const result = await callGemini(contents, systemInstruction, activeTools);
     const candidate = result && result.candidates && result.candidates[0];
     const parts = (candidate && candidate.content && candidate.content.parts) || [];
 
@@ -368,7 +498,7 @@ async function generateHaifaReply(userMessage, senderPhone, senderName) {
     for (const call of functionCalls) {
       let toolOutput;
       try {
-        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName });
+        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName, isAdmin });
       } catch (error) {
         console.error(`Gagal menjalankan tool ${call.name}:`, error);
         toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
@@ -552,7 +682,9 @@ module.exports = async function handler(request, response) {
       return response.status(200).json({ ok: true, ignored: true, reason: "self_echo" });
     }
 
-    const replyText = await generateHaifaReply(incomingText, senderPhone, senderName);
+    const adminPhone = getAdminPhone();
+    const isAdmin = Boolean(adminPhone && senderPhone === adminPhone);
+    const replyText = await generateHaifaReply(incomingText, senderPhone, senderName, isAdmin);
     await sendFonnteMessage(senderPhone, replyText);
     await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText });
     return response.status(200).json({ ok: true, replied: true });

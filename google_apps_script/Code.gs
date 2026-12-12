@@ -18,6 +18,7 @@ const PENDING_SHEET_NAME = "Pending_Booking";
 const INFO_SHEET_NAME = "Info_Bot";
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
 const ROOM_BY_NUMBER = { "5": "Deenaya", "6": "Almaheera" };
+const NUMBER_BY_ROOM = { Almaheera: "6", Deenaya: "5" };
 
 function jsonResponse(payload) {
   return ContentService
@@ -115,6 +116,127 @@ function getOrCreatePendingSheet(spreadsheet) {
   return sheet;
 }
 
+function readPendingBookings(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName(PENDING_SHEET_NAME);
+  if (!sheet) return [];
+
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+
+  const headers = values[0].map((header) => String(header || "").trim());
+  const rows = [];
+  const startRow = Math.max(1, values.length - 15);
+  for (let index = startRow; index < values.length; index += 1) {
+    const entry = {};
+    for (let col = 0; col < headers.length; col += 1) {
+      if (!headers[col]) continue;
+      entry[headers[col]] = formatCellDate(values[index][col]);
+    }
+    rows.push(entry);
+  }
+  return rows.reverse();
+}
+
+function parseIsoDateToLocalDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+function markMatchingPendingConfirmed(spreadsheet, guestName, checkInIso) {
+  const sheet = spreadsheet.getSheetByName(PENDING_SHEET_NAME);
+  if (!sheet || (!guestName && !checkInIso)) return;
+
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return;
+  const headers = values[0].map((header) => String(header || "").trim().toLowerCase());
+  const nameCol = headers.indexOf("nama_tamu");
+  const statusCol = headers.indexOf("status");
+  if (statusCol === -1) return;
+
+  const targetName = String(guestName || "").trim().toLowerCase();
+  for (let index = values.length - 1; index >= 1; index -= 1) {
+    const rowName = nameCol === -1 ? "" : String(values[index][nameCol] || "").trim().toLowerCase();
+    const rowStatus = String(values[index][statusCol] || "").trim().toLowerCase();
+    if (targetName && rowName === targetName && rowStatus.indexOf("menunggu") !== -1) {
+      sheet.getRange(index + 1, statusCol + 1).setValue("Terkonfirmasi (Terkunci)");
+      break;
+    }
+  }
+}
+
+function lockRoomsInBookingSheet(spreadsheet, payload) {
+  const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
+  if (!sheet) {
+    return { ok: false, error: "Tab Booking tidak ditemukan di spreadsheet." };
+  }
+
+  const checkInDate = parseIsoDateToLocalDate(payload.check_in);
+  const checkOutDate = parseIsoDateToLocalDate(payload.check_out);
+  if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) {
+    return { ok: false, error: "Tanggal check_in atau check_out tidak valid." };
+  }
+
+  const rooms = Array.isArray(payload.rooms) ? payload.rooms : [];
+  if (rooms.length === 0) {
+    return { ok: false, error: "Daftar kamar yang akan dikunci kosong." };
+  }
+
+  const lastCol = sheet.getLastColumn();
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map((h) => String(h || "").trim());
+  const lowerHeaders = headers.map((h) => h.toLowerCase());
+  const findCol = (candidates) => {
+    for (let i = 0; i < candidates.length; i += 1) {
+      const idx = lowerHeaders.indexOf(candidates[i]);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const kamarCol = findCol(["kamar"]);
+  const labelCol = findCol(["label_kalender", "label_kalendar"]);
+  const checkInCol = findCol(["check_in"]);
+  const checkOutCol = findCol(["check_out"]);
+  const namaCol = findCol(["nama", "nama_tamu", "tamu", "name"]);
+  const hpCol = findCol(["no_hp", "no_wa", "no_telepon", "telepon", "hp", "whatsapp"]);
+  const noteCol = findCol(["catatan", "keterangan", "notes"]);
+
+  if (checkInCol === -1 || checkOutCol === -1) {
+    return { ok: false, error: "Kolom Check_in atau Check_out tidak ditemukan pada tab Booking." };
+  }
+
+  const insertedRows = [];
+  const lockedRooms = [];
+  for (let i = 0; i < rooms.length; i += 1) {
+    const roomName = String(rooms[i] || "").trim();
+    if (ROOM_NAMES.indexOf(roomName) === -1) continue;
+
+    const rowData = new Array(lastCol).fill("");
+    if (kamarCol !== -1) rowData[kamarCol] = NUMBER_BY_ROOM[roomName] || "";
+    if (labelCol !== -1) rowData[labelCol] = roomName;
+    rowData[checkInCol] = checkInDate;
+    rowData[checkOutCol] = checkOutDate;
+    if (namaCol !== -1 && payload.nama) rowData[namaCol] = String(payload.nama).trim();
+    if (hpCol !== -1 && payload.no_wa) rowData[hpCol] = String(payload.no_wa).trim();
+    if (noteCol !== -1 && payload.catatan) rowData[noteCol] = String(payload.catatan).trim();
+
+    const targetRow = sheet.getLastRow() + 1;
+    sheet.getRange(targetRow, 1, 1, lastCol).setValues([rowData]);
+    sheet.getRange(targetRow, checkInCol + 1).setNumberFormat("dd/mm/yyyy");
+    sheet.getRange(targetRow, checkOutCol + 1).setNumberFormat("dd/mm/yyyy");
+    insertedRows.push(targetRow);
+    lockedRooms.push(roomName);
+  }
+
+  markMatchingPendingConfirmed(spreadsheet, payload.nama, payload.check_in);
+
+  return {
+    ok: true,
+    locked_rooms: lockedRooms,
+    rows: insertedRows,
+  };
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -123,11 +245,15 @@ function doGet(e) {
 
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-    return jsonResponse({
+    const responsePayload = {
       ok: true,
       bookings: readBookings(spreadsheet),
       info: readBotInfo(spreadsheet),
-    });
+    };
+    if (e && e.parameter && e.parameter.include_pending === "1") {
+      responsePayload.pending = readPendingBookings(spreadsheet);
+    }
+    return jsonResponse(responsePayload);
   } catch (error) {
     return jsonResponse({ ok: false, error: String(error) });
   }
@@ -144,6 +270,15 @@ function doPost(e) {
 
   if (!isAuthorized(payload.secret)) {
     return jsonResponse({ ok: false, error: "Secret tidak valid." });
+  }
+
+  if (payload.action === "lock_booking") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(lockRoomsInBookingSheet(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
   }
 
   if (payload.action !== "create_pending_booking") {
