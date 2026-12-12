@@ -1,7 +1,7 @@
 const SHEET_ID = "1z4kvC14xiNYgykv_8X3R70SGmDsIK2yUWZn7b1YYTOI";
 const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20D%2CE%2CF%2CG`;
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
-const ROOM_BY_NUMBER = { "5": "Deenaya", "6": "Almaheera" };
+const ROOM_BY_NUMBER = { "5": "Almaheera", "6": "Deenaya" };
 
 function parseCsv(text) {
   const rows = [];
@@ -112,7 +112,8 @@ function rowsToBookings(csv) {
   if (rows.length < 2) throw new Error("Data pemesanan kosong.");
 
   const headers = rows[0].map((header) => header.replace(/^\uFEFF/, "").trim());
-  const column = (name) => headers.indexOf(name);
+  const lowerHeaders = headers.map((header) => header.toLowerCase());
+  const column = (name) => lowerHeaders.indexOf(name.toLowerCase());
   const labelColumn = column("label_kalender") !== -1
     ? column("label_kalender")
     : column("label_kalendar");

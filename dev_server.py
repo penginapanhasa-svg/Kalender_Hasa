@@ -15,7 +15,7 @@ CSV_URL = (
     "/gviz/tq?tqx=out:csv&sheet=Booking&tq=select%20D%2CE%2CF%2CG"
 )
 ROOM_NAMES = ("Almaheera", "Deenaya")
-ROOM_BY_NUMBER = {"5": "Deenaya", "6": "Almaheera"}
+ROOM_BY_NUMBER = {"5": "Almaheera", "6": "Deenaya"}
 WEEKDAYS = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 PROJECT_ROOT = Path(__file__).resolve().parent
 
@@ -34,11 +34,12 @@ def load_calendar_records() -> list[dict[str, object]]:
 
     reader = csv.DictReader(io.StringIO(contents))
     headers = reader.fieldnames or []
-    label_column = "label_kalender" if "label_kalender" in headers else "label_kalendar"
-    room_column = "kamar"
+    header_map = {h.strip().lower(): h for h in headers if h}
+    label_column = header_map.get("label_kalender") or header_map.get("label_kalendar") or ""
+    room_column = header_map.get("kamar", "")
     required = {"Check_in", "Check_out"}
     missing = required.difference(reader.fieldnames or ())
-    if label_column not in headers and room_column not in headers:
+    if not label_column and not room_column:
         missing.add("label_kalender atau kamar")
     if missing:
         raise ValueError(f"Kolom spreadsheet tidak ditemukan: {', '.join(sorted(missing))}.")

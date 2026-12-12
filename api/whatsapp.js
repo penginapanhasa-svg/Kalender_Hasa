@@ -439,6 +439,9 @@ async function tryQuickAdminLock(incomingText, payload) {
   await savePendingDeals(remainingDeals);
 
   const guestLabel = deal.nama ? `${deal.nama} (${deal.no_wa})` : deal.no_wa;
+  const tamuNote = locked.tamu
+    ? `• Tab Tamu: ${locked.tamu.created ? "ditambahkan" : "diperbarui"} di baris ${locked.tamu.row} (ID: ${locked.tamu.id})`
+    : "• Tab Tamu: dilewati (nama/WA kosong atau tab belum ditemukan)";
   return [
     "Siap Bang Arief, kamar sudah dikunci di kalender ✅",
     `• Kamar: *${locked.locked_rooms.join(" & ")}*`,
@@ -446,6 +449,7 @@ async function tryQuickAdminLock(incomingText, payload) {
     `• Check-in: *${locked.check_in_label}*`,
     `• Check-out: *${locked.check_out_label}*`,
     `• Jumlah: ${locked.locked_rooms.length} kamar (${deal.nights} malam)`,
+    tamuNote,
   ].join("\n");
 }
 
