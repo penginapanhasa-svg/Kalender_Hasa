@@ -28,7 +28,6 @@ const elements = {
   locationMap: document.querySelector("#location-map"),
   locationLink: document.querySelector("#location-link"),
   navigateNowLink: document.querySelector("#navigate-now-link"),
-  mascotNavigateLink: document.querySelector("#mascot-navigate-link"),
   checkDistanceButton: document.querySelector("#check-distance-button"),
   shareLocationButton: document.querySelector("#share-location-button"),
   shareLocationStatus: document.querySelector("#share-location-status"),
@@ -41,6 +40,8 @@ const mascotElements = {
   close: document.querySelector("#mascot-close"),
 };
 let mascotCelebrateTimer = null;
+let mascotDismissed = false;
+let mascotBookingMessage = "";
 
 let records = [];
 let selectedDateKey = "";
@@ -205,6 +206,7 @@ function renderBookingQuote() {
   const checkInValue = elements.bookingCheckIn.value;
   const checkOutValue = elements.bookingCheckOut.value;
   if (!checkInValue || !checkOutValue) {
+    mascotBookingMessage = "";
     elements.bookingStatus.textContent = "Masukkan tanggal untuk melihat harga dan ketersediaan.";
     return;
   }
@@ -233,7 +235,8 @@ function renderBookingQuote() {
     elements.bookingDetails.hidden = false;
     elements.bookingStatus.textContent = "Masa inap lebih dari 14 malam dihitung bulanan. Harga dan ketersediaan kamar perlu dikonfirmasi melalui WhatsApp.";
     elements.bookingStatus.classList.add("unknown");
-    notifyMascot(`Untuk ${roomCount} kamar selama ${nights} malam dihitung tarif bulanan ya. Langsung tanya Hasa lewat WhatsApp!`, { open: false });
+    mascotBookingMessage = `Untuk menginap ${nights} malam pakai tarif bulanan ya, langsung klik tombol WhatsApp di atas!`;
+    notifyMascot(mascotBookingMessage, { open: !mascotDismissed });
     const message = [
       "Halo Penginapan Hasa, saya ingin menanyakan pemesanan bulanan.",
       `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -300,13 +303,15 @@ function renderBookingQuote() {
   if (availability === "unavailable") {
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
-    notifyMascot("Yah, tanggal itu sudah penuh nih. Coba cek tanggal lain yang bertanda Tersedia di kalender ya!", { open: true });
+    mascotBookingMessage = "Yah, tanggal itu sudah penuh nih. Coba cek tanggal lain yang bertanda Tersedia di kalender bawah ya!";
+    notifyMascot(mascotBookingMessage, { open: !mascotDismissed });
     return;
   }
 
   elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
-  notifyMascot(`Kamar tersedia untuk ${roomCount} kamar (${nights} malam)! Estimasi ${formatCurrency(total)}, tinggal klik tombol WhatsApp buat konfirmasi ya~`, { open: true, excited: true });
+  mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), estimasi ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
+  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
     `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -644,7 +649,6 @@ function checkDistanceFromCurrentLocation() {
       const directionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${latitude},${longitude}&destination=${HASA_COORDS.latitude},${HASA_COORDS.longitude}&travelmode=driving`;
 
       if (elements.navigateNowLink) elements.navigateNowLink.href = directionsUrl;
-      if (elements.mascotNavigateLink) elements.mascotNavigateLink.href = directionsUrl;
 
       if (locationMapInstance && typeof L !== "undefined") {
         if (userLocationMarker) locationMapInstance.removeLayer(userLocationMarker);
@@ -683,7 +687,7 @@ function checkDistanceFromCurrentLocation() {
 
       elements.shareLocationStatus.textContent = `Jarak dari posisimu ke Penginapan Hasa sekitar ${formattedDistance}. Klik "Menuju lokasi sekarang" untuk mulai navigasi rute.`;
       elements.shareLocationStatus.hidden = false;
-      notifyMascot(`Jarakmu ke Penginapan Hasa sekitar ${formattedDistance}! Klik "Menuju lokasi sekarang" buat langsung ikuti rute ya~`, { open: true, excited: true });
+      notifyMascot(`Jarakmu ke Penginapan Hasa sekitar ${formattedDistance} loh! Langsung klik "Menuju lokasi sekarang" buat ikuti rutenya ya~`, { open: !mascotDismissed, excited: true });
       if (labelSpan) labelSpan.textContent = defaultLabel;
       elements.checkDistanceButton.disabled = false;
     },
@@ -905,68 +909,67 @@ function notifyMascot(text, { open = false, excited = false } = {}) {
 function initMascotAssistant() {
   if (!mascotElements.widget || !mascotElements.toggle) return;
 
-  const greetingTips = [
-    "Hai! Aku Haifa, siap bantu kamu cek kamar & harga di Penginapan Hasa~",
-    "Pilih tanggal check-in dan check-out di atas untuk lihat estimasi harga langsung ya!",
-    "Mau lihat foto kamar tidur, tampak depan, dan kamar mandi? Bisa geser-geser di Galeri lho!",
-    "Penginapan Hasa dekat Singkawang Grand Mall dan punya area parkir luas~",
-  ];
-  let tipIndex = 0;
+  const sectionMessages = {
+    "cek-harga": () => (
+      mascotBookingMessage
+      || "Hai! Aku Haifa~ Pilih tanggal check-in dan check-out di sini untuk cek kamar & estimasi harga ya!"
+    ),
+    lokasi: () => (
+      "Ini Penginapan Hasa, dekat Singkawang Grand Mall loh — tengah kota banget! Langsung klik Menuju lokasi sekarang ya~"
+    ),
+    galeri: () => (
+      "Ini foto kamar tidur, tampak depan, dan kamar mandinya! Geser ke kiri atau kanan untuk lihat semuanya ya~"
+    ),
+    kalender: () => (
+      "Di sini kamu bisa lihat tanggal yang Tersedia. Ketuk tanggalnya untuk langsung mengisi check-in di atas!"
+    ),
+  };
+
+  let activeSectionId = "cek-harga";
 
   mascotElements.toggle.addEventListener("click", () => {
     const willOpen = !mascotElements.widget.classList.contains("is-open");
+    mascotDismissed = !willOpen;
     if (willOpen) {
-      tipIndex = (tipIndex + 1) % greetingTips.length;
-      notifyMascot(greetingTips[tipIndex], { open: true, excited: true });
+      const getText = sectionMessages[activeSectionId] || sectionMessages["cek-harga"];
+      notifyMascot(getText(), { open: true, excited: true });
     } else {
       setMascotOpen(false);
     }
   });
 
   if (mascotElements.close) {
-    mascotElements.close.addEventListener("click", () => setMascotOpen(false));
+    mascotElements.close.addEventListener("click", () => {
+      mascotDismissed = true;
+      setMascotOpen(false);
+    });
   }
 
-  const actionTargets = {
-    harga: {
-      selector: "#cek-harga",
-      message: "Masukkan tanggal check-in, check-out, dan jumlah kamar di sini untuk cek estimasi harga ya!",
-      focusSelector: "#booking-check-in",
-    },
-    galeri: {
-      selector: "#galeri",
-      message: "Ini galeri foto kamarnya! Geser ke kiri atau kanan untuk melihat semua ruangan~",
-    },
-    lokasi: {
-      selector: "#lokasi",
-      message: "Penginapan Hasa strategis banget, dekat Singkawang Grand Mall, Three Koi, dan Tugu AI!",
-    },
-    kalender: {
-      selector: "#kalender",
-      message: "Ketuk tanggal bertanda Tersedia di kalender untuk langsung mengisi tanggal check-in ya!",
-    },
-  };
+  if (typeof IntersectionObserver !== "undefined") {
+    const observedSections = Object.keys(sectionMessages)
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
 
-  mascotElements.widget.querySelectorAll("[data-mascot-action]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const config = actionTargets[button.dataset.mascotAction];
-      if (!config) return;
-      const target = document.querySelector(config.selector);
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (config.focusSelector) {
-        const focusTarget = document.querySelector(config.focusSelector);
-        if (focusTarget) window.setTimeout(() => focusTarget.focus(), 420);
-      }
-      notifyMascot(config.message, { open: true, excited: true });
-    });
-  });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible.length === 0) return;
 
-  if (window.matchMedia("(max-width: 600px)").matches) {
-    window.setTimeout(() => {
-      if (mascotElements.widget.classList.contains("is-open") && !elements.bookingCheckIn.value) {
-        setMascotOpen(false);
-      }
-    }, 6500);
+        const topSectionId = visible[0].target.id;
+        if (topSectionId === activeSectionId) return;
+        activeSectionId = topSectionId;
+
+        if (!mascotDismissed) {
+          const getText = sectionMessages[topSectionId];
+          if (getText) notifyMascot(getText(), { open: true });
+        }
+      },
+      { threshold: [0.35, 0.6], rootMargin: "-10% 0px -25% 0px" },
+    );
+
+    observedSections.forEach((section) => observer.observe(section));
   }
 }
 

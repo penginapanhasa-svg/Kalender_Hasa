@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=30" />
+    <link rel="stylesheet" href="./styles.css?v=31" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=34" defer></script>
+    <script src="./app.js?v=35" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -431,36 +431,17 @@
       </main>
     </div>
 
-    <aside class="mascot-widget is-open" id="mascot-widget" aria-label="Asisten virtual Penginapan Hasa">
-      <div class="mascot-bubble" id="mascot-bubble" role="dialog" aria-label="Pesan asisten Haifa">
+    <aside class="mascot-widget is-open" id="mascot-widget" aria-label="Info asisten Haifa">
+      <div class="mascot-bubble" id="mascot-bubble" role="status" aria-live="polite">
         <div class="mascot-bubble-header">
           <span class="mascot-name"><span class="mascot-online-dot" aria-hidden="true"></span>Haifa · Asisten Hasa</span>
-          <button class="mascot-close" id="mascot-close" type="button" aria-label="Tutup pesan asisten">
+          <button class="mascot-close" id="mascot-close" type="button" aria-label="Sembunyikan info Haifa">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"></path></svg>
           </button>
         </div>
-        <p class="mascot-message" id="mascot-message" aria-live="polite">
-          Hai! Aku Haifa, siap bantu kamu cek kamar &amp; harga di Penginapan Hasa~
+        <p class="mascot-message" id="mascot-message">
+          Hai! Aku Haifa~ Pilih tanggal check-in dan check-out di sini untuk cek kamar &amp; estimasi harga ya!
         </p>
-        <div class="mascot-actions" aria-label="Bantuan cepat">
-          <button class="mascot-chip" type="button" data-mascot-action="harga">Cek harga</button>
-          <button class="mascot-chip" type="button" data-mascot-action="galeri">Foto kamar</button>
-          <button class="mascot-chip" type="button" data-mascot-action="lokasi">Lokasi</button>
-          <a
-            class="mascot-chip is-navigate"
-            id="mascot-navigate-link"
-            href="https://www.google.com/maps/dir/?api=1&amp;destination=0.898158,108.963624&amp;travelmode=driving"
-            target="_blank"
-            rel="noopener noreferrer"
-          >Menuju lokasi</a>
-          <button class="mascot-chip" type="button" data-mascot-action="kalender">Kalender</button>
-          <a
-            class="mascot-chip is-whatsapp"
-            href="https://wa.me/628980398712?text=Halo%20Penginapan%20Hasa%2C%20saya%20ingin%20bertanya%20tentang%20kamar."
-            target="_blank"
-            rel="noopener noreferrer"
-          >Chat WhatsApp</a>
-        </div>
       </div>
 
       <button
@@ -469,7 +450,7 @@
         type="button"
         aria-expanded="true"
         aria-controls="mascot-bubble"
-        aria-label="Buka atau tutup asisten anime Haifa"
+        aria-label="Tampilkan atau sembunyikan info Haifa"
       >
         <span class="mascot-ping" aria-hidden="true"></span>
         <svg class="mascot-svg" viewBox="0 0 140 156" role="img" aria-hidden="true">
