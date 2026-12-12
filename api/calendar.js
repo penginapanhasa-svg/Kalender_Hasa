@@ -45,7 +45,21 @@ function parseCsv(text) {
 }
 
 function parseSheetDate(value) {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value || "").trim());
+  const trimmed = String(value || "").trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    const timestamp = Date.UTC(Number(year), Number(month) - 1, Number(day));
+    const date = new Date(timestamp);
+    if (
+      date.getUTCFullYear() !== Number(year)
+      || date.getUTCMonth() !== Number(month) - 1
+      || date.getUTCDate() !== Number(day)
+    ) return null;
+    return timestamp;
+  }
+
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
   if (!match) return null;
 
   const [, day, month, year] = match;
@@ -53,6 +67,44 @@ function parseSheetDate(value) {
   const date = new Date(timestamp);
   if (date.getUTCDate() !== Number(day) || date.getUTCMonth() !== Number(month) - 1) return null;
   return timestamp;
+}
+
+async function fetchBookingsFromAppsScript(signal) {
+  const webhookUrl = String(process.env.GSHEET_WEBHOOK_URL || "").trim();
+  if (!webhookUrl) return null;
+
+  const url = new URL(webhookUrl);
+  const webhookSecret = String(process.env.GSHEET_WEBHOOK_SECRET || "").trim();
+  if (webhookSecret) url.searchParams.set("secret", webhookSecret);
+
+  const upstream = await fetch(url.toString(), {
+    headers: {
+      Accept: "application/json",
+      "Cache-Control": "no-cache",
+    },
+    redirect: "follow",
+    cache: "no-store",
+    signal,
+  });
+  if (!upstream.ok) {
+    throw new Error(`Apps Script merespons dengan status ${upstream.status}.`);
+  }
+
+  const payload = await upstream.json();
+  if (!payload || !payload.ok || !Array.isArray(payload.bookings)) {
+    throw new Error((payload && payload.error) || "Format data dari Apps Script tidak valid.");
+  }
+
+  return payload.bookings.flatMap((item) => {
+    const rawRoom = String(item.room || "").trim();
+    const room = ROOM_NAMES.includes(rawRoom) ? rawRoom : ROOM_BY_NUMBER[rawRoom];
+    if (!ROOM_NAMES.includes(room)) return [];
+
+    const checkIn = parseSheetDate(item.checkIn);
+    const checkOut = parseSheetDate(item.checkOut);
+    if (checkIn === null || checkOut === null || checkOut <= checkIn) return [];
+    return [{ room, checkIn, checkOut }];
+  });
 }
 
 function rowsToBookings(csv) {
@@ -136,19 +188,30 @@ module.exports = async function handler(request, response) {
   const timeout = setTimeout(() => controller.abort(), 10000);
 
   try {
-    const upstream = await fetch(CSV_URL, {
-      headers: {
-        Accept: "text/csv",
-        "Cache-Control": "no-cache",
-      },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!upstream.ok) {
-      throw new Error(`Google Sheets merespons dengan status ${upstream.status}.`);
+    let bookings = null;
+    if (process.env.GSHEET_WEBHOOK_URL) {
+      try {
+        bookings = await fetchBookingsFromAppsScript(controller.signal);
+      } catch (appsScriptError) {
+        console.error("Gagal membaca Apps Script, mencoba fallback CSV:", appsScriptError.message);
+      }
     }
 
-    const bookings = rowsToBookings(await upstream.text());
+    if (bookings === null) {
+      const upstream = await fetch(CSV_URL, {
+        headers: {
+          Accept: "text/csv",
+          "Cache-Control": "no-cache",
+        },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!upstream.ok) {
+        throw new Error(`Google Sheets merespons dengan status ${upstream.status}.`);
+      }
+      bookings = rowsToBookings(await upstream.text());
+    }
+
     const records = bookingsToRecords(bookings);
 
     response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
