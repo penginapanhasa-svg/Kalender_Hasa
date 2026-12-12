@@ -75,7 +75,7 @@ function buildMimiMessage(todayKey, checkoutRooms) {
 
   if (checkoutRooms.length === 0) {
     return [
-      "Selamat pagi Kak Mimi 🌷",
+      "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
       `Informasi untuk hari ini (*${todayLabel}*):`,
       "Hari ini tidak ada kamar yang check-out ya Kak Mimi. Terima kasih banyak 🙏",
     ].join("\n");
@@ -83,7 +83,7 @@ function buildMimiMessage(todayKey, checkoutRooms) {
 
   if (checkoutRooms.length === 1) {
     return [
-      "Selamat pagi Kak Mimi 🌷",
+      "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
       `Pengingat untuk hari ini (*${todayLabel}*):`,
       `Hari ini kamar yang check-out adalah kamar *${checkoutRooms[0]}*.`,
       "Tolong disiapkan kamarnya ya Kak Mimi. Terima kasih banyak 🙏",
@@ -92,7 +92,7 @@ function buildMimiMessage(todayKey, checkoutRooms) {
 
   const roomList = `${checkoutRooms[0]} dan ${checkoutRooms[1]}`;
   return [
-    "Selamat pagi Kak Mimi 🌷",
+    "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
     `Pengingat untuk hari ini (*${todayLabel}*):`,
     `Hari ini kamar yang check-out adalah kedua kamar (*${roomList}*).`,
     "Tolong disiapkan kedua kamarnya ya Kak Mimi. Terima kasih banyak 🙏",

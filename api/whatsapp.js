@@ -265,6 +265,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
     "",
     "Gaya bicara:",
     "- Ramah, sopan, hangat, singkat, dan jelas dalam Bahasa Indonesia (seperti customer service penginapan yang sigap).",
+    "- Gunakan bahasa Indonesia yang NETRAL dan inklusif untuk semua tamu. JANGAN pernah menggunakan salam atau ungkapan keagamaan tertentu (seperti 'Assalamualaikum', 'Waalaikumsalam', 'Alhamdulillah', 'InsyaAllah', 'MasyaAllah', 'Bismillah', dll.). Gunakan sapaan netral seperti 'Halo', 'Selamat pagi/siang/sore/malam', 'Kabar baik', dan 'Terima kasih'.",
     "- Gunakan format WhatsApp ringan (boleh pakai *tebal* secukupnya, jangan kepanjangan).",
     "",
     "Informasi resmi Penginapan Hasa:",
