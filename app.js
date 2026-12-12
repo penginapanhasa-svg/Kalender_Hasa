@@ -11,7 +11,6 @@ const fullDateFormatter = new Intl.DateTimeFormat("id-ID", {
 const elements = {
   monthLabel: document.querySelector("#month-label"),
   calendarGrid: document.querySelector("#calendar-grid"),
-  visitorCount: document.querySelector("#visitor-count"),
   loadState: document.querySelector("#load-state"),
   refreshButton: document.querySelector("#refresh-button"),
   lastUpdated: document.querySelector("#last-updated"),
@@ -46,7 +45,6 @@ const LOCATION_MARKERS = [
   { name: "Three Koi", latitude: 0.8958369625862289, longitude: 108.96585297650596, labelDirection: "left" },
   { name: "Tugu AI", latitude: 0.8926578960036828, longitude: 108.96358816452178, labelDirection: "bottom" },
 ];
-const BROOM_ICON = '<svg class="broom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 3-9 9"/><path d="m10 12-5 1-3 6 5 2 3-5z"/><path d="m2 19 5 2"/></svg>';
 let autoRefreshTimer = null;
 visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
 
@@ -55,33 +53,6 @@ function dateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function formatNumber(value) {
-  return Number.isFinite(value) ? new Intl.NumberFormat("id-ID").format(value) : "—";
-}
-
-async function loadTodayVisitorCount() {
-  try {
-    const response = await fetch("/api/visitors", {
-      method: "POST",
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      throw new Error(result.error || `Server merespons ${response.status}.`);
-    }
-    if (!Number.isSafeInteger(result.count) || result.count < 1) {
-      throw new Error("Jumlah pengunjung yang diterima tidak valid.");
-    }
-
-    elements.visitorCount.textContent = `Pengunjung hari ini: ${formatNumber(result.count)}`;
-  } catch (error) {
-    console.error("Gagal memuat jumlah pengunjung hari ini:", error);
-    elements.visitorCount.textContent = "Pengunjung hari ini: —";
-    elements.visitorCount.title = "Jumlah pengunjung tidak dapat dimuat.";
-  }
 }
 
 function getLevel(rate) {
@@ -138,6 +109,12 @@ function formatBookingDate(value) {
     }).format(new Date(timestamp));
 }
 
+function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
+  elements.bookingWhatsApp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  elements.bookingWhatsApp.textContent = label;
+  elements.bookingWhatsApp.hidden = false;
+}
+
 function isHolidayNight(timestamp) {
   const date = new Date(timestamp);
   const month = date.getUTCMonth() + 1;
@@ -173,7 +150,7 @@ function renderBookingQuote() {
   const checkInValue = elements.bookingCheckIn.value;
   const checkOutValue = elements.bookingCheckOut.value;
   if (!checkInValue || !checkOutValue) {
-    elements.bookingStatus.textContent = "Pilih tanggal menginap untuk melihat estimasi.";
+    elements.bookingStatus.textContent = "Masukkan tanggal untuk melihat harga dan ketersediaan.";
     return;
   }
 
@@ -209,8 +186,7 @@ function renderBookingQuote() {
       `Lama menginap: ${nights} malam`,
       "Mohon informasikan tarif bulanan dan konfirmasi ketersediaan kamar.",
     ].join("\n");
-    elements.bookingWhatsApp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-    elements.bookingWhatsApp.hidden = false;
+    setBookingWhatsApp(message, "Tanya harga bulanan via WhatsApp");
     return;
   }
 
@@ -236,6 +212,16 @@ function renderBookingQuote() {
   if (roomCount > 2) {
     elements.bookingStatus.textContent = "Estimasi harga saja; ketersediaan lebih dari 2 kamar perlu dikonfirmasi manual.";
     elements.bookingStatus.classList.add("unknown");
+    const message = [
+      "Halo Penginapan Hasa, saya ingin menanyakan ketersediaan kamar.",
+      `Check-in: ${formatBookingDate(checkInValue)}`,
+      `Check-out: ${formatBookingDate(checkOutValue)}`,
+      `Jumlah kamar: ${roomCount}`,
+      `Lama menginap: ${nights} malam`,
+      `Estimasi total: ${formatCurrency(total)}`,
+      "Mohon konfirmasi harga dan ketersediaan.",
+    ].join("\n");
+    setBookingWhatsApp(message, "Tanya ketersediaan via WhatsApp");
     return;
   }
 
@@ -249,6 +235,15 @@ function renderBookingQuote() {
   if (availability === "unknown") {
     elements.bookingStatus.textContent = "Data ketersediaan untuk sebagian tanggal belum tersedia. Hubungi kami untuk konfirmasi.";
     elements.bookingStatus.classList.add("unknown");
+    const message = [
+      "Halo Penginapan Hasa, saya ingin menanyakan ketersediaan kamar.",
+      `Check-in: ${formatBookingDate(checkInValue)}`,
+      `Check-out: ${formatBookingDate(checkOutValue)}`,
+      `Jumlah kamar: ${roomCount}`,
+      `Lama menginap: ${nights} malam`,
+      "Mohon konfirmasi harga dan ketersediaan.",
+    ].join("\n");
+    setBookingWhatsApp(message, "Tanya ketersediaan via WhatsApp");
     return;
   }
   if (availability === "unavailable") {
@@ -257,7 +252,7 @@ function renderBookingQuote() {
     return;
   }
 
-  elements.bookingStatus.textContent = "Kamarmu tersedia.";
+  elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
@@ -268,8 +263,7 @@ function renderBookingQuote() {
     `Estimasi total: ${formatCurrency(total)}`,
     "Mohon konfirmasi pemesanan ini.",
   ].join("\n");
-  elements.bookingWhatsApp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-  elements.bookingWhatsApp.hidden = false;
+  setBookingWhatsApp(message);
 }
 
 function selectRecord(record) {
@@ -330,32 +324,18 @@ function renderCalendar() {
     if (record) classes.push(`level-${getLevel(record.totalOccupancy)}`);
 
     const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
-    const cleaningRooms = record
-      ? Object.entries(record.roomsToClean)
-        .filter(([, needsCleaning]) => needsCleaning)
-        .map(([room]) => room)
-      : [];
     const availabilityLabel = availableRooms === 0
-      ? "Full"
-      : "Tersedia";
-    const cleaningLabel = cleaningRooms.length > 0
-      ? `Check-out: ${cleaningRooms.join(" dan ")}`
-      : "";
-    const cleaningInitials = cleaningRooms
-      .map((room) => (room === "Almaheera" ? "A" : room === "Deenaya" ? "D" : ""))
-      .join("");
-    const cleaningIndicator = cleaningLabel
-      ? `<span class="cleaning-indicator" title="${cleaningLabel}" aria-hidden="true">${BROOM_ICON}<span class="cleaning-initials">${cleaningInitials}</span></span>`
-      : "";
+      ? "Penuh"
+      : `${availableRooms} kamar`;
     const summary = record
       ? `<span class="day-summary"><span class="day-occupancy">${availabilityLabel}</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
       : '<span class="day-summary"><span class="day-occupancy">Tidak ada data</span></span>';
     const label = record
-      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}${cleaningLabel ? `; ${cleaningLabel}` : ""}`
+      ? `${fullDateFormatter.format(date)}: ${availableRooms} kamar tersedia`
       : `${fullDateFormatter.format(date)}: tidak ada data`;
 
     cells.push(
-      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span>${cleaningIndicator}</span>${summary}</button>`,
+      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span></span>${summary}</button>`,
     );
   }
 
@@ -367,10 +347,13 @@ function renderCalendar() {
   elements.calendarGrid.querySelectorAll("button[data-date]").forEach((button) => {
     button.addEventListener("click", () => {
       const record = dataByDate.get(button.dataset.date);
-      if (record) selectRecord(record);
-      else {
-        clearSelection(button.dataset.date);
-      }
+      if (!record) return;
+
+      elements.bookingCheckIn.value = record.date;
+      elements.bookingCheckOut.value = addDaysToDateKey(record.date, 1);
+      updateCheckoutMinimum();
+      selectRecord(record);
+      renderBookingQuote();
     });
   });
 }
@@ -584,5 +567,4 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("online", loadData);
 
 loadData();
-loadTodayVisitorCount();
 startAutoRefresh();
