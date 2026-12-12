@@ -212,6 +212,7 @@ function renderBookingQuote() {
     elements.bookingDetails.hidden = false;
     elements.bookingStatus.textContent = "Masa inap lebih dari 14 malam dihitung bulanan. Harga dan ketersediaan kamar perlu dikonfirmasi melalui WhatsApp.";
     elements.bookingStatus.classList.add("unknown");
+    notifyMascot(`Untuk ${roomCount} kamar selama ${nights} malam dihitung tarif bulanan ya. Langsung tanya Hasa lewat WhatsApp!`, { open: false });
     const message = [
       "Halo Penginapan Hasa, saya ingin menanyakan pemesanan bulanan.",
       `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -224,7 +225,7 @@ function renderBookingQuote() {
     return;
   }
 
-  elements.bookingTotalLabel.textContent = "Estimasi total";
+  elements.bookingTotalLabel.textContent = `Estimasi total (${roomCount} kamar · ${nights} malam)`;
   let holidayNights = 0;
   const nightTimestamps = [];
   for (let night = 0; night < nights; night += 1) {
@@ -257,6 +258,7 @@ function renderBookingQuote() {
   if (roomCount > 2) {
     elements.bookingStatus.textContent = "Estimasi harga saja; ketersediaan lebih dari 2 kamar perlu dikonfirmasi manual.";
     elements.bookingStatus.classList.add("unknown");
+    notifyMascot(`Estimasi ${roomCount} kamar (${nights} malam) sekitar ${formatCurrency(total)}. Karena lebih dari 2 kamar, konfirmasi ketersediaan lewat WhatsApp ya~`, { open: true, excited: true });
     const message = [
       "Halo Penginapan Hasa, saya ingin menanyakan ketersediaan kamar.",
       `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -300,7 +302,7 @@ function renderBookingQuote() {
 
   elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
-  notifyMascot(`Kamar tersedia untuk ${nights} malam! Estimasi ${formatCurrency(total)}, tinggal klik tombol WhatsApp buat konfirmasi ya~`, { open: true, excited: true });
+  notifyMascot(`Kamar tersedia untuk ${roomCount} kamar (${nights} malam)! Estimasi ${formatCurrency(total)}, tinggal klik tombol WhatsApp buat konfirmasi ya~`, { open: true, excited: true });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
     `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -713,12 +715,17 @@ function updateCheckoutMinimum() {
 
 elements.bookingCheckIn.min = dateKey(new Date());
 updateCheckoutMinimum();
-elements.bookingCheckIn.addEventListener("change", () => {
+function handleCheckInUpdate() {
   updateCheckoutMinimum();
   renderBookingQuote();
-});
+}
+elements.bookingCheckIn.addEventListener("input", handleCheckInUpdate);
+elements.bookingCheckIn.addEventListener("change", handleCheckInUpdate);
+elements.bookingCheckOut.addEventListener("input", renderBookingQuote);
 elements.bookingCheckOut.addEventListener("change", renderBookingQuote);
+elements.bookingRoomCount.addEventListener("input", renderBookingQuote);
 elements.bookingRoomCount.addEventListener("change", renderBookingQuote);
+elements.bookingWhatsApp.addEventListener("click", renderBookingQuote);
 renderBookingQuote();
 
 function startAutoRefresh() {
