@@ -14,6 +14,7 @@
 
 const BOT_SECRET = "GANTI_DENGAN_SECRET_ACAK_KAMU";
 const BOOKING_SHEET_NAME = "Booking";
+const TAMU_SHEET_NAME = "Tamu";
 const PENDING_SHEET_NAME = "Pending_Booking";
 const INFO_SHEET_NAME = "Info_Bot";
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
@@ -295,6 +296,118 @@ function generateNextBookingId(sheet, idCol, offsetIndex) {
   return Utilities.getUuid().replace(/-/g, "").slice(0, 8);
 }
 
+function findSheetCaseInsensitive(spreadsheet, targetName) {
+  const exact = spreadsheet.getSheetByName(targetName);
+  if (exact) return exact;
+  const lowerTarget = String(targetName || "").trim().toLowerCase();
+  const sheets = spreadsheet.getSheets();
+  for (let i = 0; i < sheets.length; i += 1) {
+    if (sheets[i].getName().trim().toLowerCase() === lowerTarget) {
+      return sheets[i];
+    }
+  }
+  return null;
+}
+
+function normalizePhoneCompare(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.indexOf("62") === 0) return `0${digits.slice(2)}`;
+  return digits;
+}
+
+function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
+  const cleanName = String(guestName || "").trim();
+  const cleanPhone = String(guestPhone || "").trim();
+  if (!cleanName && !cleanPhone) return null;
+
+  const sheet = findSheetCaseInsensitive(spreadsheet, TAMU_SHEET_NAME);
+  if (!sheet) return null;
+
+  const lastCol = sheet.getLastColumn();
+  if (lastCol < 1) return null;
+
+  const lowerHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    .map((h) => String(h || "").trim().toLowerCase());
+  const findCol = (candidates) => {
+    for (let i = 0; i < candidates.length; i += 1) {
+      const idx = lowerHeaders.indexOf(candidates[i]);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const idCol = findCol(["id", "id_tamu", "tamu_id"]);
+  const nameCol = findCol(["tamu", "nama_tamu", "nama tamu", "nama", "name"]);
+  const phoneCol = findCol([
+    "nomor_wa",
+    "nomor wa",
+    "no_wa",
+    "no wa",
+    "no_hp",
+    "no hp",
+    "whatsapp",
+    "wa",
+    "hp",
+    "telepon",
+    "no_telepon",
+  ]);
+  if (nameCol === -1 && phoneCol === -1) return null;
+
+  const normalizedPhone = normalizePhoneCompare(cleanPhone);
+  const lowerName = cleanName.toLowerCase();
+  const lastRow = sheet.getLastRow();
+
+  if (lastRow >= 2) {
+    const values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    for (let index = 0; index < values.length; index += 1) {
+      const row = values[index];
+      const rowName = nameCol === -1 ? "" : String(row[nameCol] || "").trim();
+      const rowPhone = phoneCol === -1 ? "" : String(row[phoneCol] || "").trim();
+      const phoneMatches = normalizedPhone && normalizePhoneCompare(rowPhone) === normalizedPhone;
+      const nameMatches = !normalizedPhone && lowerName && rowName.toLowerCase() === lowerName;
+
+      if (phoneMatches || nameMatches) {
+        const targetRow = index + 2;
+        if (nameCol !== -1 && cleanName && !rowName) {
+          sheet.getRange(targetRow, nameCol + 1).setValue(cleanName);
+        }
+        if (phoneCol !== -1 && cleanPhone && !rowPhone) {
+          const phoneCell = sheet.getRange(targetRow, phoneCol + 1);
+          phoneCell.setNumberFormat("@");
+          phoneCell.setValue(cleanPhone);
+        }
+        return {
+          created: false,
+          row: targetRow,
+          id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+        };
+      }
+    }
+  }
+
+  const rowData = new Array(lastCol).fill("");
+  let generatedId = "";
+  if (idCol !== -1) {
+    generatedId = generateNextBookingId(sheet, idCol, 0);
+    rowData[idCol] = generatedId;
+  }
+  if (nameCol !== -1 && cleanName) rowData[nameCol] = cleanName;
+  if (phoneCol !== -1 && cleanPhone) rowData[phoneCol] = cleanPhone;
+
+  const targetRow = sheet.getLastRow() + 1;
+  if (phoneCol !== -1) {
+    sheet.getRange(targetRow, phoneCol + 1).setNumberFormat("@");
+  }
+  sheet.getRange(targetRow, 1, 1, lastCol).setValues([rowData]);
+
+  return {
+    created: true,
+    row: targetRow,
+    id: generatedId,
+  };
+}
+
 function lockRoomsInBookingSheet(spreadsheet, payload) {
   const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
   if (!sheet) {
@@ -324,18 +437,21 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
   };
 
   const idCol = findCol(["id", "id_booking", "booking_id"]);
+  const idTamuCol = findCol(["id_tamu", "tamu_id"]);
   const bookingDateCol = findCol(["tanggal_booking", "tgl_booking", "tanggal booking"]);
   const kamarCol = findCol(["kamar"]);
   const labelCol = findCol(["label_kalender", "label_kalendar"]);
   const checkInCol = findCol(["check_in"]);
   const checkOutCol = findCol(["check_out"]);
   const namaCol = findCol(["nama", "nama_tamu", "tamu", "name"]);
-  const hpCol = findCol(["no_hp", "no_wa", "no_telepon", "telepon", "hp", "whatsapp"]);
+  const hpCol = findCol(["no_hp", "no_wa", "nomor_wa", "nomor wa", "no_telepon", "telepon", "hp", "whatsapp"]);
   const noteCol = findCol(["catatan", "keterangan", "notes"]);
 
   if (checkInCol === -1 || checkOutCol === -1) {
     return { ok: false, error: "Kolom Check_in atau Check_out tidak ditemukan pada tab Booking." };
   }
+
+  const tamuResult = upsertGuestInTamuSheet(spreadsheet, payload.nama, payload.no_wa);
 
   const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
   const bookingDate = parseIsoDateToLocalDate(todayIso) || new Date();
@@ -356,6 +472,7 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
       rowData[idCol] = nextId;
       generatedIds.push(nextId);
     }
+    if (idTamuCol !== -1 && tamuResult && tamuResult.id) rowData[idTamuCol] = tamuResult.id;
     if (bookingDateCol !== -1) rowData[bookingDateCol] = bookingDate;
     if (kamarCol !== -1) rowData[kamarCol] = NUMBER_BY_ROOM[roomName] || "";
     if (labelCol !== -1) rowData[labelCol] = roomName;
@@ -366,6 +483,9 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     if (noteCol !== -1 && payload.catatan) rowData[noteCol] = String(payload.catatan).trim();
 
     const targetRow = sheet.getLastRow() + 1;
+    if (hpCol !== -1) {
+      sheet.getRange(targetRow, hpCol + 1).setNumberFormat("@");
+    }
     sheet.getRange(targetRow, 1, 1, lastCol).setValues([rowData]);
     if (bookingDateCol !== -1) {
       sheet.getRange(targetRow, bookingDateCol + 1).setNumberFormat(existingBookingDateFormat);
@@ -382,6 +502,7 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     ok: true,
     locked_rooms: lockedRooms,
     ids: generatedIds,
+    tamu: tamuResult,
     rows: insertedRows,
   };
 }
