@@ -43,8 +43,11 @@ const CHAT_TTL_SECONDS = 1800;
 const DEDUP_TTL_SECONDS = 180;
 const SENDER_LOCK_TTL_SECONDS = 15;
 const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
+const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
+const PENDING_DEALS_TTL_SECONDS = 86400;
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
+let fallbackPendingDeals = [];
 
 const TOOL_DECLARATIONS = [
   {
@@ -277,6 +280,145 @@ function hashText(value) {
   return crypto.createHash("sha256").update(String(value || "")).digest("hex").slice(0, 24);
 }
 
+async function loadPendingDeals() {
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(PENDING_DEALS_KEY)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && typeof data.result === "string") {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      }
+    } catch (error) {
+      console.error("Gagal membaca daftar deal Redis:", error.message);
+    }
+  }
+  return fallbackPendingDeals;
+}
+
+async function savePendingDeals(deals) {
+  const trimmed = deals.slice(0, 10);
+  fallbackPendingDeals = trimmed;
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", PENDING_DEALS_KEY, JSON.stringify(trimmed), "EX", PENDING_DEALS_TTL_SECONDS],
+      ]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal menyimpan daftar deal Redis:", error.message);
+  }
+}
+
+async function recordPendingDealForAdmin(deal) {
+  const deals = await loadPendingDeals();
+  const filtered = deals.filter((item) => !(
+    item.no_wa === deal.no_wa
+    && item.checkIn === deal.checkIn
+    && item.checkOut === deal.checkOut
+  ));
+  filtered.unshift({ ...deal, createdAt: Date.now() });
+  await savePendingDeals(filtered);
+}
+
+async function tryQuickAdminLock(incomingText, payload) {
+  const match = /^(?:(?:ok|oke|ya|siap)\s+)?kunci(?:\s+kamar)?(?:\s+(almaheera|deenaya|a|d))?$/i.exec(
+    String(incomingText || "").trim(),
+  );
+  if (!match) return null;
+
+  const requestedRoomRaw = String(match[1] || "").trim().toLowerCase();
+  const matchedSpecificRoom = ROOM_NAMES.find((room) => (
+    room.toLowerCase() === requestedRoomRaw
+    || (requestedRoomRaw === "a" && room === "Almaheera")
+    || (requestedRoomRaw === "d" && room === "Deenaya")
+  ));
+
+  const deals = await loadPendingDeals();
+  if (deals.length === 0) {
+    return "Belum ada data deal terbaru yang tersimpan untuk dikunci otomatis. Sebutkan tanggal dan nama tamunya ya Bang Arief (misal: *kunci kamar tgl 15-16 Des a.n. Budi*).";
+  }
+
+  const quotedText = String(
+    payload.quoted
+    || payload.quotedMessage
+    || payload.quoted_message
+    || payload.reply
+    || "",
+  ).toLowerCase();
+
+  let targetIndex = 0;
+  if (quotedText) {
+    const matchedIdx = deals.findIndex((deal) => (
+      (deal.no_wa && quotedText.includes(deal.no_wa.toLowerCase()))
+      || (deal.checkInLabel && quotedText.includes(deal.checkInLabel.toLowerCase()))
+      || (deal.nama && quotedText.includes(deal.nama.toLowerCase()))
+    ));
+    if (matchedIdx !== -1) targetIndex = matchedIdx;
+  }
+
+  const deal = deals[targetIndex];
+  const snapshot = await fetchDatabaseSnapshot();
+  const availability = findAvailableRoomsForStay(snapshot.recordMap, deal.checkIn, deal.checkOut);
+  if (!availability.ok) {
+    return `Gagal mengunci pesanan ${deal.nama || deal.no_wa}: ${availability.error}`;
+  }
+
+  let roomsToLock = [];
+  if (matchedSpecificRoom) {
+    if (!availability.availableRooms.includes(matchedSpecificRoom)) {
+      return `Kamar *${matchedSpecificRoom}* sudah terisi untuk *${deal.checkInLabel}* – *${deal.checkOutLabel}*. Kamar yang masih kosong: ${availability.availableRooms.join(", ") || "penuh"}.`;
+    }
+    roomsToLock = [matchedSpecificRoom];
+  } else {
+    const needed = Math.max(1, Math.min(2, Number(deal.roomCount) || 1));
+    if (availability.availableRooms.length < needed) {
+      return `Kamar tersedia untuk *${deal.checkInLabel}* – *${deal.checkOutLabel}* hanya ${availability.availableRooms.length} (${availability.availableRooms.join(", ") || "penuh"}), tidak cukup untuk ${needed} kamar.`;
+    }
+    roomsToLock = availability.availableRooms.slice(0, needed);
+  }
+
+  const locked = await lockRoomsInSheet({
+    rooms: roomsToLock,
+    check_in: deal.checkIn,
+    check_out: deal.checkOut,
+    nama: deal.nama || "",
+    no_wa: deal.no_wa || "",
+    catatan: "Dikunci cepat oleh Bang Arief via perintah 'kunci'",
+  });
+
+  if (!locked.ok) {
+    return `Gagal mengunci kamar di Google Sheets: ${locked.error}`;
+  }
+
+  const remainingDeals = deals.filter((_, index) => index !== targetIndex);
+  await savePendingDeals(remainingDeals);
+
+  const guestLabel = deal.nama ? `${deal.nama} (${deal.no_wa})` : deal.no_wa;
+  return [
+    "Siap Bang Arief, kamar sudah dikunci di kalender ✅",
+    `• Kamar: *${locked.locked_rooms.join(" & ")}*`,
+    `• Tamu: ${guestLabel}`,
+    `• Check-in: *${locked.check_in_label}*`,
+    `• Check-out: *${locked.check_out_label}*`,
+    `• Jumlah: ${locked.locked_rooms.length} kamar (${deal.nights} malam)`,
+  ].join("\n");
+}
+
 function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
   const extraLines = extraInfo.length > 0
     ? [
@@ -425,6 +567,8 @@ async function executeToolCall(call, context) {
     return {
       ...saved,
       nama: guestName,
+      check_in: check.check_in,
+      check_out: check.check_out,
       check_in_label: check.check_in_label,
       check_out_label: check.check_out_label,
       room_count: check.room_count,
@@ -591,6 +735,9 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
         dealInfo = {
           kind: "pending_saved",
           nama: toolOutput.nama || senderName || "",
+          no_wa: senderPhone,
+          checkIn: toolOutput.check_in || "",
+          checkOut: toolOutput.check_out || "",
           checkInLabel: toolOutput.check_in_label || "",
           checkOutLabel: toolOutput.check_out_label || "",
           roomCount: toolOutput.room_count || 1,
@@ -607,6 +754,9 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
         dealInfo = {
           kind: "booking_intent",
           nama: senderName || "",
+          no_wa: senderPhone,
+          checkIn: toolOutput.check_in || "",
+          checkOut: toolOutput.check_out || "",
           checkInLabel: toolOutput.check_in_label || "",
           checkOutLabel: toolOutput.check_out_label || "",
           roomCount: toolOutput.room_count || 1,
@@ -719,6 +869,9 @@ async function notifyAdminAboutChat({
       `• Balas manual: https://wa.me/${senderPhone}`,
     ];
   } else if (dealInfo) {
+    if (dealInfo.checkIn && dealInfo.checkOut) {
+      await recordPendingDealForAdmin(dealInfo);
+    }
     const header = dealInfo.kind === "pending_saved"
       ? "*[DEAL · PESANAN TERCATAT DI PENDING_BOOKING]*"
       : "*[DEAL · TAMU SIAP PESAN / KONFIRMASI]*";
@@ -730,6 +883,8 @@ async function notifyAdminAboutChat({
       `• Pesanan: ${dealInfo.roomCount} kamar · ${dealInfo.nights} malam`,
       `• Estimasi total: ${dealInfo.totalFormatted}`,
       `• Hubungi tamu: https://wa.me/${senderPhone}`,
+      "",
+      "Balas *kunci* (atau *kunci Deenaya* / *kunci Almaheera*) untuk langsung mengunci kamar ini di kalender.",
     ];
   } else {
     const cooldownKey = `penginapan-hasa:wa-admin-notified:${senderPhone}`;
@@ -854,6 +1009,15 @@ module.exports = async function handler(request, response) {
 
     const adminPhone = getAdminPhone();
     const isAdmin = Boolean(adminPhone && senderPhone === adminPhone);
+
+    if (isAdmin) {
+      const quickLockReply = await tryQuickAdminLock(incomingText, payload);
+      if (quickLockReply) {
+        await sendFonnteMessage(senderPhone, quickLockReply);
+        return response.status(200).json({ ok: true, replied: true, quick_lock: true });
+      }
+    }
+
     const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, isAdmin);
     await sendFonnteMessage(senderPhone, replyText);
     await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText, dealInfo });
