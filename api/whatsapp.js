@@ -1,0 +1,458 @@
+const {
+  getSingkawangTodayKey,
+  formatBookingDate,
+  fetchDatabaseSnapshot,
+  checkAvailabilityAndQuote,
+  listUpcomingAvailability,
+  savePendingBookingToSheet,
+} = require("../lib/hasa_bot");
+
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const MAX_HISTORY_TURNS = 8;
+const CHAT_TTL_SECONDS = 1800;
+const FALLBACK_MEMORY = new Map();
+
+const TOOL_DECLARATIONS = [
+  {
+    name: "cek_kamar_dan_harga",
+    description: "Mengecek ketersediaan kamar secara langsung di Google Sheets dan menghitung estimasi tarif resmi Penginapan Hasa untuk tanggal check-in, check-out, dan jumlah kamar tertentu.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        check_in: {
+          type: "STRING",
+          description: "Tanggal check-in dalam format YYYY-MM-DD (misal 2026-12-20).",
+        },
+        check_out: {
+          type: "STRING",
+          description: "Tanggal check-out dalam format YYYY-MM-DD (harus setelah check_in).",
+        },
+        jumlah_kamar: {
+          type: "INTEGER",
+          description: "Jumlah kamar yang diminta tamu (biasanya 1 atau 2).",
+        },
+      },
+      required: ["check_in", "check_out", "jumlah_kamar"],
+    },
+  },
+  {
+    name: "cek_tanggal_tersedia",
+    description: "Melihat daftar tanggal yang tersedia atau penuh mulai dari tanggal tertentu untuk membantu tamu memilih tanggal kosong.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        mulai_tanggal: {
+          type: "STRING",
+          description: "Tanggal awal pencarian dalam format YYYY-MM-DD.",
+        },
+        jumlah_hari: {
+          type: "INTEGER",
+          description: "Jumlah hari ke depan yang dicek (1 sampai 21, default 10).",
+        },
+      },
+      required: ["mulai_tanggal"],
+    },
+  },
+  {
+    name: "catat_pesanan_pending",
+    description: "Mencatat permintaan pemesanan baru ke tab Pending_Booking di Google Sheets dengan status Menunggu Konfirmasi. HANYA panggil tool ini jika tamu sudah menyatakan ingin memesan, menyebutkan nama lengkap/panggilan, tanggal check-in, tanggal check-out, jumlah kamar (1 atau 2), dan kamar tersebut sudah dicek Tersedia.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        nama_tamu: {
+          type: "STRING",
+          description: "Nama tamu yang memesan.",
+        },
+        check_in: {
+          type: "STRING",
+          description: "Tanggal check-in format YYYY-MM-DD.",
+        },
+        check_out: {
+          type: "STRING",
+          description: "Tanggal check-out format YYYY-MM-DD.",
+        },
+        jumlah_kamar: {
+          type: "INTEGER",
+          description: "Jumlah kamar (1 atau 2).",
+        },
+        catatan: {
+          type: "STRING",
+          description: "Catatan opsional dari tamu (misal perkiraan jam datang).",
+        },
+      },
+      required: ["nama_tamu", "check_in", "check_out", "jumlah_kamar"],
+    },
+  },
+];
+
+function getRedisConfig() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_KV_REST_API_TOKEN;
+  return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
+}
+
+async function loadChatHistory(senderKey) {
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(senderKey)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && typeof data.result === "string") {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) return parsed.slice(-MAX_HISTORY_TURNS);
+        }
+      }
+    } catch (error) {
+      console.error("Gagal membaca riwayat chat Redis:", error.message);
+    }
+  }
+  const entry = FALLBACK_MEMORY.get(senderKey);
+  if (!entry || Date.now() > entry.expiresAt) return [];
+  return entry.history.slice(-MAX_HISTORY_TURNS);
+}
+
+async function saveChatHistory(senderKey, history) {
+  const trimmed = history.slice(-MAX_HISTORY_TURNS);
+  FALLBACK_MEMORY.set(senderKey, {
+    history: trimmed,
+    expiresAt: Date.now() + CHAT_TTL_SECONDS * 1000,
+  });
+
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", senderKey, JSON.stringify(trimmed), "EX", CHAT_TTL_SECONDS],
+      ]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal menyimpan riwayat chat Redis:", error.message);
+  }
+}
+
+function buildSystemInstruction(todayKey, extraInfo) {
+  const extraLines = extraInfo.length > 0
+    ? [
+      "",
+      "Info tambahan dari Google Sheets (tab Info_Bot):",
+      ...extraInfo.map((item) => `- ${item.topic}: ${item.value}`),
+    ].join("\n")
+    : "";
+
+  return [
+    "Kamu adalah Haifa, asisten virtual resmi Penginapan Hasa di Singkawang.",
+    `Hari ini adalah ${formatBookingDate(todayKey)} (${todayKey}, zona waktu WIB / Asia/Pontianak).`,
+    "",
+    "Gaya bicara:",
+    "- Ramah, sopan, hangat, singkat, dan jelas dalam Bahasa Indonesia (seperti customer service penginapan yang sigap).",
+    "- Gunakan format WhatsApp ringan (boleh pakai *tebal* secukupnya, jangan kepanjangan).",
+    "",
+    "Informasi resmi Penginapan Hasa:",
+    "- Lokasi: Singkawang, dekat Singkawang Grand Mall, Three Koi, dan Tugu AI.",
+    "- Link Google Maps: https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw",
+    "- Link Rute Navigasi: https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving",
+    "- Website cek kamar & foto: https://kalenderhasa.vercel.app/",
+    "- Fasilitas: Kamar ber-AC, parkir luas, tempat tidur nyaman, kamar mandi dalam yang bersih. PENTING: TIDAK ada TV (jangan pernah sebut ada TV).",
+    "- Tarif estimasi (selalu gunakan tool `cek_kamar_dan_harga` untuk menghitung angka pasti, jangan hitung manual di luar tool):",
+    "  * Harian (1–2 malam, di luar 24 Des–4 Jan): Rp150.000/malam (Minggu–Jumat), Rp180.000/malam khusus malam Sabtu & H-1 hari libur nasional 2027.",
+    "  * 3–7 malam: Rp125.000/malam.",
+    "  * 8–14 malam: Rp100.000/malam.",
+    "  * >14 malam: tarif bulanan (konfirmasi admin).",
+    "  * Periode spesial 24 Des–4 Jan: tarif khusus sesuai kalkulasi tool.",
+    "",
+    "Aturan WAJIB:",
+    "1. JANGAN PERNAH mengarang ketersediaan kamar atau total harga. Selalu panggil tool `cek_kamar_dan_harga` atau `cek_tanggal_tersedia` terlebih dahulu.",
+    "2. JANGAN PERNAH menyebutkan sisa jumlah kamar (misal 'tersedia 2 kamar' atau 'sisa 1 kamar') dan JANGAN sebutkan nama internal kamar ('Almaheera' / 'Deenaya'). Cukup katakan *Tersedia* atau *Penuh*.",
+    "3. Saat menyebut tanggal kepada tamu, selalu sebutkan hari dan bulannya (contoh: *Jumat, 1 Januari 2027*).",
+    "4. Jika tamu menanyakan pemesanan lebih dari 2 kamar, sampaikan bahwa pemesanan lebih dari 2 kamar akan dibantu konfirmasi langsung oleh admin / Haifa.",
+    "5. Sebelum memanggil `catat_pesanan_pending`, pastikan sudah ada: nama tamu, tanggal check-in, tanggal check-out, jumlah kamar (1 atau 2), kamar sudah dicek *Tersedia*, dan tamu memang menyatakan ingin memesan.",
+    "6. Setelah mencatat pesanan pending, tegaskan bahwa kamar belum terkunci sebelum dikonfirmasi admin Penginapan Hasa.",
+    extraLines,
+  ].join("\n");
+}
+
+async function callGemini(contents, systemInstruction) {
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents,
+      tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+      generationConfig: {
+        temperature: 0.35,
+        maxOutputTokens: 650,
+      },
+    }),
+    signal: AbortSignal.timeout(18000),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    throw new Error(`Gemini API status ${response.status}: ${errorText.slice(0, 240)}`);
+  }
+  return response.json();
+}
+
+async function executeToolCall(call, context) {
+  const args = call.args || {};
+
+  if (call.name === "cek_kamar_dan_harga") {
+    return checkAvailabilityAndQuote(
+      context.snapshot.recordMap,
+      args.check_in,
+      args.check_out,
+      args.jumlah_kamar || 1,
+    );
+  }
+
+  if (call.name === "cek_tanggal_tersedia") {
+    return {
+      ok: true,
+      dates: listUpcomingAvailability(
+        context.snapshot.recordMap,
+        args.mulai_tanggal,
+        args.jumlah_hari || 10,
+      ),
+    };
+  }
+
+  if (call.name === "catat_pesanan_pending") {
+    const check = checkAvailabilityAndQuote(
+      context.snapshot.recordMap,
+      args.check_in,
+      args.check_out,
+      args.jumlah_kamar || 1,
+    );
+    if (!check.ok) return { ok: false, saved: false, error: check.error };
+    if (check.status !== "available") {
+      return {
+        ok: false,
+        saved: false,
+        status: check.status,
+        error: check.note || "Kamar tidak dapat dicatat otomatis untuk permintaan ini.",
+      };
+    }
+    const guestName = String(args.nama_tamu || context.senderName || "").trim();
+    if (!guestName) {
+      return { ok: false, saved: false, error: "Nama tamu diperlukan sebelum mencatat pesanan." };
+    }
+    return savePendingBookingToSheet({
+      nama: guestName,
+      no_wa: context.senderPhone,
+      check_in: check.check_in,
+      check_out: check.check_out,
+      check_in_label: check.check_in_label,
+      check_out_label: check.check_out_label,
+      jumlah_kamar: check.room_count,
+      lama_malam: check.nights,
+      estimasi_total: check.total_formatted,
+      estimasi_total_idr: check.total_idr,
+      catatan: String(args.catatan || "").trim(),
+      status: "Menunggu Konfirmasi",
+    });
+  }
+
+  return { ok: false, error: `Tool tidak dikenal: ${call.name}` };
+}
+
+async function generateHaifaReply(userMessage, senderPhone, senderName) {
+  const fallbackReply = [
+    "Halo! Saya *Haifa* dari *Penginapan Hasa Singkawang*.",
+    "Untuk cek ketersediaan kamar, foto ruangan, dan estimasi harga langsung, silakan buka:",
+    "https://kalenderhasa.vercel.app/",
+    "",
+    "Atau kirim tanggal *check-in*, *check-out*, dan *jumlah kamar* di sini ya, nanti segera dibantu admin.",
+  ].join("\n");
+
+  if (!process.env.GEMINI_API_KEY) {
+    return fallbackReply;
+  }
+
+  const todayKey = getSingkawangTodayKey();
+  const snapshot = await fetchDatabaseSnapshot();
+  const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
+  const history = await loadChatHistory(historyKey);
+  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo);
+
+  const userTurnText = senderName
+    ? `[Nama kontak WA: ${senderName}]\n${userMessage}`
+    : userMessage;
+
+  const contents = [
+    ...history.map((turn) => ({
+      role: turn.role,
+      parts: [{ text: turn.text }],
+    })),
+    { role: "user", parts: [{ text: userTurnText }] },
+  ];
+
+  let finalText = "";
+  for (let round = 0; round < 3; round += 1) {
+    const result = await callGemini(contents, systemInstruction);
+    const candidate = result && result.candidates && result.candidates[0];
+    const parts = (candidate && candidate.content && candidate.content.parts) || [];
+
+    const functionCalls = parts.filter((part) => part.functionCall).map((part) => part.functionCall);
+    if (functionCalls.length === 0) {
+      finalText = parts
+        .filter((part) => typeof part.text === "string")
+        .map((part) => part.text)
+        .join("\n")
+        .trim();
+      break;
+    }
+
+    contents.push({ role: "model", parts });
+    const responseParts = [];
+    for (const call of functionCalls) {
+      let toolOutput;
+      try {
+        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName });
+      } catch (error) {
+        console.error(`Gagal menjalankan tool ${call.name}:`, error);
+        toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
+      }
+      responseParts.push({
+        functionResponse: {
+          name: call.name,
+          response: toolOutput,
+        },
+      });
+    }
+    contents.push({ role: "user", parts: responseParts });
+  }
+
+  const reply = finalText || fallbackReply;
+  await saveChatHistory(historyKey, [
+    ...history,
+    { role: "user", text: userMessage },
+    { role: "model", text: reply },
+  ]);
+  return reply;
+}
+
+async function sendFonnteMessage(target, message) {
+  const token = String(process.env.FONNTE_TOKEN || "").trim();
+  if (!token) {
+    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
+  }
+
+  const body = new URLSearchParams();
+  body.set("target", target);
+  body.set("message", message);
+
+  const response = await fetch("https://api.fonnte.com/send", {
+    method: "POST",
+    headers: {
+      Authorization: token,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: body.toString(),
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
+  }
+  return response.json().catch(() => ({}));
+}
+
+function normalizePhone(rawSender) {
+  return String(rawSender || "").split("@")[0].replace(/\D/g, "");
+}
+
+function parseIncomingBody(request) {
+  if (!request.body) return {};
+  if (typeof request.body === "object") return request.body;
+  if (typeof request.body === "string") {
+    try {
+      return JSON.parse(request.body);
+    } catch {
+      return Object.fromEntries(new URLSearchParams(request.body));
+    }
+  }
+  return {};
+}
+
+module.exports = async function handler(request, response) {
+  response.setHeader("Cache-Control", "no-store");
+
+  if (request.method === "GET") {
+    return response.status(200).json({
+      ok: true,
+      service: "Haifa WhatsApp Bot (Fonnte + Google Sheets + Gemini)",
+      configured: {
+        fonnte: Boolean(process.env.FONNTE_TOKEN),
+        gemini: Boolean(process.env.GEMINI_API_KEY),
+        gsheetWebhook: Boolean(process.env.GSHEET_WEBHOOK_URL),
+      },
+    });
+  }
+
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "GET, POST");
+    return response.status(405).json({ error: "Metode tidak diizinkan." });
+  }
+
+  const requiredSecret = String(process.env.FONNTE_WEBHOOK_SECRET || "").trim();
+  if (requiredSecret) {
+    const querySecret = (request.query && request.query.secret)
+      || new URL(request.url || "/", "http://localhost").searchParams.get("secret");
+    const providedSecret = String(
+      querySecret
+      || request.headers["x-webhook-secret"]
+      || "",
+    ).trim();
+    if (providedSecret !== requiredSecret) {
+      return response.status(401).json({ error: "Secret webhook tidak valid." });
+    }
+  }
+
+  const payload = parseIncomingBody(request);
+  const rawSender = String(payload.sender || payload.pengirim || "").trim();
+  const isGroup = payload.isgroup === true
+    || payload.isgroup === "true"
+    || Boolean(payload.member)
+    || rawSender.endsWith("@g.us");
+
+  if (!rawSender || isGroup || rawSender === "status@broadcast" || payload.fromMe) {
+    return response.status(200).json({ ok: true, ignored: true });
+  }
+
+  const incomingText = String(payload.message || payload.pesan || "").trim().slice(0, 1200);
+  if (!incomingText) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "empty_message" });
+  }
+
+  const senderPhone = normalizePhone(rawSender);
+  const senderName = String(payload.name || payload.pushname || "").trim();
+  if (!senderPhone) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "invalid_sender" });
+  }
+
+  try {
+    const replyText = await generateHaifaReply(incomingText, senderPhone, senderName);
+    await sendFonnteMessage(senderPhone, replyText);
+    return response.status(200).json({ ok: true, replied: true });
+  } catch (error) {
+    console.error("Gagal memproses pesan WhatsApp:", error);
+    return response.status(500).json({ ok: false, error: "Gagal memproses pesan WhatsApp." });
+  }
+};
