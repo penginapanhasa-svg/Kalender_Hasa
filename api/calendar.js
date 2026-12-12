@@ -219,8 +219,8 @@ module.exports = async function handler(request, response) {
   } catch (error) {
     console.error("Gagal membaca data kamar Google Sheets:", error);
     const message = error.name === "AbortError"
-      ? "Waktu tunggu untuk membaca Google Sheets habis."
-      : "Tidak dapat membaca data Google Sheets. Periksa akses berbagi spreadsheet.";
+      ? "Waktu tunggu untuk memuat data ketersediaan habis. Silakan muat ulang."
+      : "Data ketersediaan kamar sementara belum dapat dimuat. Silakan coba lagi beberapa saat.";
     return response.status(502).json({ error: message });
   } finally {
     clearTimeout(timeout);

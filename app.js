@@ -516,9 +516,9 @@ async function loadData() {
     } catch {
       throw new Error("Endpoint kalender tidak valid. Jangan buka index.html langsung; jalankan `python dev_server.py` atau `npx vercel dev`.");
     }
-    if (!response.ok) throw new Error(payload.error || "Data spreadsheet tidak dapat dimuat.");
+    if (!response.ok) throw new Error(payload.error || "Data ketersediaan kamar tidak dapat dimuat.");
     if (!Array.isArray(payload.records) || payload.records.length === 0) {
-      throw new Error("Spreadsheet belum memiliki data kalender yang bisa ditampilkan.");
+      throw new Error("Belum ada data ketersediaan kamar yang bisa ditampilkan.");
     }
 
     records = payload.records;
