@@ -9,6 +9,7 @@ const {
   savePendingBookingToSheet,
   findAvailableRoomsForStay,
   lockRoomsInSheet,
+  deleteBookingInSheet,
   fetchPendingBookingsFromSheet,
 } = require("../lib/hasa_bot");
 
@@ -181,6 +182,35 @@ const ADMIN_TOOL_DECLARATIONS = [
     parameters: {
       type: "OBJECT",
       properties: {},
+    },
+  },
+  {
+    name: "hapus_kunci_kamar",
+    description: "KHUSUS ADMIN (Bang Arief): Menghapus / membatalkan jadwal booking yang sudah terkunci di tab Booking Google Sheets agar kamar kembali tersedia di kalender.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        id_booking: {
+          type: "STRING",
+          description: "Opsional: ID booking spesifik jika disebutkan Bang Arief.",
+        },
+        check_in: {
+          type: "STRING",
+          description: "Opsional: tanggal check-in format YYYY-MM-DD.",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional: nama kamar spesifik ('Almaheera' atau 'Deenaya').",
+        },
+        nama_tamu: {
+          type: "STRING",
+          description: "Opsional: nama tamu yang booking-nya akan dihapus.",
+        },
+        hapus_semua_cocok: {
+          type: "BOOLEAN",
+          description: "Set true HANYA jika Bang Arief secara eksplisit meminta menghapus semua/kedua kamar yang cocok.",
+        },
+      },
     },
   },
 ];
@@ -435,6 +465,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
       "- Pengirim pesan ini adalah *Bang Arief* (pemilik Penginapan Hasa, 085787387758).",
       "- Khusus untuk Bang Arief, kamu BOLEH menyebutkan nama kamar internal (`Almaheera` / `Deenaya`) dan sisa jumlah kamar.",
       "- Jika Bang Arief memerintahkan mengunci kamar (misal: 'kunci kamar tgl 20-22 Des a.n. Budi', 'kunci Deenaya besok', atau 'kunci 2 kamar ...'), segera panggil tool `kunci_kamar` untuk menulis langsung ke tab `Booking` Google Sheets.",
+      "- Jika Bang Arief memerintahkan menghapus / membatalkan booking (misal: 'hapus booking Deenaya tgl 13 Des', 'hapus pesanan Hayfa', atau 'buka kunci kamar tgl 20 Des'), panggil tool `hapus_kunci_kamar`. Jika ditemukan lebih dari 1 data yang cocok dan Bang Arief belum menyebut kamar spesifik atau 'hapus keduanya', tampilkan daftar yang cocok (ID, kamar, nama, tanggal) dan minta konfirmasi dulu.",
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, dan nama tamu ke Bang Arief.",
     ].join("\n")
@@ -612,6 +643,26 @@ async function executeToolCall(call, context) {
       return { ok: false, error: "Akses ditolak: hanya Bang Arief yang dapat melihat pending booking." };
     }
     return fetchPendingBookingsFromSheet();
+  }
+
+  if (call.name === "hapus_kunci_kamar") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya nomor Bang Arief yang dapat menghapus booking." };
+    }
+    const requestedRoomRaw = String(args.kamar || "").trim().toLowerCase();
+    const matchedRoom = ROOM_NAMES.find((room) => (
+      room.toLowerCase() === requestedRoomRaw
+      || (requestedRoomRaw === "a" && room === "Almaheera")
+      || (requestedRoomRaw === "d" && room === "Deenaya")
+    )) || "";
+
+    return deleteBookingInSheet({
+      id_booking: String(args.id_booking || "").trim(),
+      kamar: matchedRoom,
+      check_in: String(args.check_in || "").trim(),
+      nama: String(args.nama_tamu || "").trim(),
+      hapus_semua_cocok: Boolean(args.hapus_semua_cocok),
+    });
   }
 
   if (call.name === "kunci_kamar") {

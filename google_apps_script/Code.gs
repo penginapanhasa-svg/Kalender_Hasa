@@ -143,9 +143,9 @@ function parseIsoDateToLocalDate(value) {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
-function markMatchingPendingConfirmed(spreadsheet, guestName, checkInIso) {
+function markMatchingPendingStatus(spreadsheet, guestName, newStatus) {
   const sheet = spreadsheet.getSheetByName(PENDING_SHEET_NAME);
-  if (!sheet || (!guestName && !checkInIso)) return;
+  if (!sheet || !guestName) return;
 
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) return;
@@ -157,12 +157,110 @@ function markMatchingPendingConfirmed(spreadsheet, guestName, checkInIso) {
   const targetName = String(guestName || "").trim().toLowerCase();
   for (let index = values.length - 1; index >= 1; index -= 1) {
     const rowName = nameCol === -1 ? "" : String(values[index][nameCol] || "").trim().toLowerCase();
-    const rowStatus = String(values[index][statusCol] || "").trim().toLowerCase();
-    if (targetName && rowName === targetName && rowStatus.indexOf("menunggu") !== -1) {
-      sheet.getRange(index + 1, statusCol + 1).setValue("Terkonfirmasi (Terkunci)");
+    if (targetName && rowName === targetName) {
+      sheet.getRange(index + 1, statusCol + 1).setValue(newStatus);
       break;
     }
   }
+}
+
+function deleteBookingsFromSheet(spreadsheet, payload) {
+  const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
+  if (!sheet) {
+    return { ok: false, error: "Tab Booking tidak ditemukan di spreadsheet." };
+  }
+
+  const targetId = String(payload.id_booking || "").trim().toLowerCase();
+  const targetCheckIn = String(payload.check_in || "").trim();
+  const targetRoom = String(payload.kamar || "").trim().toLowerCase();
+  const targetNama = String(payload.nama || "").trim().toLowerCase();
+  const deleteAllMatches = Boolean(payload.hapus_semua_cocok);
+
+  if (!targetId && !targetCheckIn && !targetNama) {
+    return {
+      ok: false,
+      error: "Minimal sebutkan ID booking, tanggal check-in, atau nama tamu yang ingin dihapus.",
+    };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) {
+    return { ok: false, error: "Tab Booking masih kosong." };
+  }
+
+  const lowerHeaders = values[0].map((h) => String(h || "").trim().toLowerCase());
+  const findCol = (candidates) => {
+    for (let i = 0; i < candidates.length; i += 1) {
+      const idx = lowerHeaders.indexOf(candidates[i]);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const idCol = findCol(["id", "id_booking", "booking_id"]);
+  const kamarCol = findCol(["kamar"]);
+  const labelCol = findCol(["label_kalender", "label_kalendar"]);
+  const checkInCol = findCol(["check_in"]);
+  const checkOutCol = findCol(["check_out"]);
+  const namaCol = findCol(["nama", "nama_tamu", "tamu", "name"]);
+
+  const matches = [];
+  for (let index = 1; index < values.length; index += 1) {
+    const row = values[index];
+    const rowId = idCol === -1 ? "" : String(row[idCol] || "").trim();
+    const labelRoom = labelCol === -1 ? "" : String(row[labelCol] || "").trim();
+    const roomNum = kamarCol === -1 ? "" : String(row[kamarCol] || "").trim();
+    const rowRoom = ROOM_NAMES.indexOf(labelRoom) !== -1
+      ? labelRoom
+      : (ROOM_BY_NUMBER[roomNum] || "");
+    const rowCheckIn = checkInCol === -1 ? "" : formatCellDate(row[checkInCol]);
+    const rowCheckOut = checkOutCol === -1 ? "" : formatCellDate(row[checkOutCol]);
+    const rowNama = namaCol === -1 ? "" : String(row[namaCol] || "").trim();
+
+    if (targetId && rowId.toLowerCase() !== targetId) continue;
+    if (targetCheckIn && rowCheckIn !== targetCheckIn) continue;
+    if (targetRoom && rowRoom.toLowerCase() !== targetRoom) continue;
+    if (targetNama && rowNama.toLowerCase().indexOf(targetNama) === -1) continue;
+
+    matches.push({
+      rowNumber: index + 1,
+      id: rowId,
+      room: rowRoom,
+      nama: rowNama,
+      check_in: rowCheckIn,
+      check_out: rowCheckOut,
+    });
+  }
+
+  if (matches.length === 0) {
+    return {
+      ok: false,
+      error: "Tidak ditemukan data booking yang cocok di tab Booking.",
+    };
+  }
+
+  if (matches.length > 1 && !deleteAllMatches) {
+    return {
+      ok: false,
+      need_confirmation: true,
+      error: `Ditemukan ${matches.length} data booking yang cocok. Mohon konfirmasi kamar / ID spesifik atau sebutkan hapus keduanya.`,
+      matches,
+    };
+  }
+
+  const sortedDesc = matches.slice().sort((a, b) => b.rowNumber - a.rowNumber);
+  for (let i = 0; i < sortedDesc.length; i += 1) {
+    sheet.deleteRow(sortedDesc[i].rowNumber);
+    if (sortedDesc[i].nama) {
+      markMatchingPendingStatus(spreadsheet, sortedDesc[i].nama, "Dibatalkan (Dihapus Admin)");
+    }
+  }
+
+  return {
+    ok: true,
+    deleted_count: matches.length,
+    deleted: matches,
+  };
 }
 
 function generateNextBookingId(sheet, idCol, offsetIndex) {
@@ -278,7 +376,7 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     lockedRooms.push(roomName);
   }
 
-  markMatchingPendingConfirmed(spreadsheet, payload.nama, payload.check_in);
+  markMatchingPendingStatus(spreadsheet, payload.nama, "Terkonfirmasi (Terkunci)");
 
   return {
     ok: true,
@@ -327,6 +425,15 @@ function doPost(e) {
     try {
       const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
       return jsonResponse(lockRoomsInBookingSheet(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "delete_booking") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(deleteBookingsFromSheet(spreadsheet, payload));
     } catch (error) {
       return jsonResponse({ ok: false, error: String(error) });
     }
