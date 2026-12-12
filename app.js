@@ -42,6 +42,8 @@ const SPECIAL_NIGHTLY_RATE = 230000;
 const SHORT_HOLIDAY_NIGHTLY_RATE = 200000;
 const DAILY_WEEKDAY_RATE = 150000;
 const DAILY_PEAK_RATE = 180000;
+const MEDIUM_STAY_NIGHTLY_RATE = 125000;
+const LONG_STAY_NIGHTLY_RATE = 100000;
 const PUBLIC_HOLIDAY_DATES = [
   "2027-02-06", // Tahun Baru Imlek
   "2027-03-08", // Hari Suci Nyepi
@@ -230,7 +232,7 @@ function renderBookingQuote() {
         || HOLIDAY_EVE_DATES.has(nightDateKey);
       return sum + (isPeakDailyNight ? DAILY_PEAK_RATE : DAILY_WEEKDAY_RATE);
     }
-    return sum + (nights <= 7 ? 150000 : 100000);
+    return sum + (nights <= 7 ? MEDIUM_STAY_NIGHTLY_RATE : LONG_STAY_NIGHTLY_RATE);
   }, 0);
   const total = baseStayCostPerRoom * roomCount + holidaySurcharge;
   elements.bookingRateSummary.textContent = `${stayPeriodSummary}.`;
