@@ -41,7 +41,23 @@ const SPECIAL_RATE_DATE = "2026-12-31";
 const SPECIAL_NIGHTLY_RATE = 230000;
 const SHORT_HOLIDAY_NIGHTLY_RATE = 200000;
 const DAILY_WEEKDAY_RATE = 150000;
-const DAILY_SATURDAY_RATE = 180000;
+const DAILY_PEAK_RATE = 180000;
+const PUBLIC_HOLIDAY_DATES = [
+  "2027-02-06", // Tahun Baru Imlek
+  "2027-03-08", // Hari Suci Nyepi
+  "2027-03-10", // Idulfitri 1448 H
+  "2027-03-11", // Idulfitri 1448 H
+  "2027-03-26", // Wafat Yesus Kristus
+  "2027-03-28", // Paskah
+  "2027-05-01", // Hari Buruh
+  "2027-05-06", // Kenaikan Yesus Kristus
+  "2027-05-17", // Iduladha 1448 H
+  "2027-05-20", // Waisak
+  "2027-06-01", // Hari Lahir Pancasila
+  "2027-06-06", // Tahun Baru Islam 1449 H
+  "2027-08-15", // Maulid Nabi Muhammad SAW
+  "2027-08-17", // Proklamasi Kemerdekaan
+];
 const LOCATION_MARKERS = [
   { name: "Penginapan Hasa", latitude: 0.898158, longitude: 108.963624, labelDirection: "top" },
   { name: "Singkawang Grand Mall", latitude: 0.8985222, longitude: 108.9693142, labelDirection: "right" },
@@ -85,6 +101,10 @@ function addDaysToDateKey(value, days) {
   const timestamp = parseDateKey(value);
   return timestamp === null ? "" : dateKeyFromTimestamp(timestamp + days * DAY_MS);
 }
+
+const HOLIDAY_EVE_DATES = new Set(
+  PUBLIC_HOLIDAY_DATES.map((holidayDate) => addDaysToDateKey(holidayDate, -1)),
+);
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("id-ID", {
@@ -198,15 +218,17 @@ function renderBookingQuote() {
   const isShortHolidayStay = holidayNights > 0 && nights <= 2;
   const holidaySurcharge = holidayNights > 0 && nights > 2 ? HOLIDAY_SURCHARGE : 0;
   const baseStayCostPerRoom = nightTimestamps.reduce((sum, nightTimestamp) => {
-    if (dateKeyFromTimestamp(nightTimestamp) === SPECIAL_RATE_DATE) {
+    const nightDateKey = dateKeyFromTimestamp(nightTimestamp);
+    if (nightDateKey === SPECIAL_RATE_DATE) {
       return sum + SPECIAL_NIGHTLY_RATE;
     }
     if (isShortHolidayStay) {
       return sum + SHORT_HOLIDAY_NIGHTLY_RATE;
     }
     if (nights <= 2) {
-      const isSaturday = new Date(nightTimestamp).getUTCDay() === 6;
-      return sum + (isSaturday ? DAILY_SATURDAY_RATE : DAILY_WEEKDAY_RATE);
+      const isPeakDailyNight = new Date(nightTimestamp).getUTCDay() === 6
+        || HOLIDAY_EVE_DATES.has(nightDateKey);
+      return sum + (isPeakDailyNight ? DAILY_PEAK_RATE : DAILY_WEEKDAY_RATE);
     }
     return sum + (nights <= 7 ? 150000 : 100000);
   }, 0);
