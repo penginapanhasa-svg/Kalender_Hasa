@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/daily-mimi",
-      "schedule": "0 2 * * *"
+      "schedule": "5 2 * * *"
     }
   ]
 }
