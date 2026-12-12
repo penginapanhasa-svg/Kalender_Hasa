@@ -9,6 +9,7 @@ const {
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
 const DEDUP_TTL_SECONDS = 180;
@@ -216,8 +217,9 @@ function buildSystemInstruction(todayKey, extraInfo) {
     "3. Saat menyebut tanggal kepada tamu, selalu sebutkan hari dan bulannya (contoh: *Jumat, 1 Januari 2027*).",
     "4. Jika tamu menanyakan pemesanan lebih dari 2 kamar, sampaikan bahwa pemesanan lebih dari 2 kamar akan dibantu konfirmasi langsung oleh admin / Haifa.",
     "5. Sebelum memanggil `catat_pesanan_pending`, pastikan sudah ada: nama tamu, tanggal check-in, tanggal check-out, jumlah kamar (1 atau 2), kamar sudah dicek *Tersedia*, dan tamu memang menyatakan ingin memesan.",
-    "6. Jika tamu mengirim format pemesanan dari website (atau sudah menentukan tanggal, jumlah kamar, dan setuju dengan harga), SELALU verifikasi ulang dengan tool `cek_kamar_dan_harga` (jangan langsung percaya angka dari chat tamu). Jika hasilnya *Tersedia*, sampaikan konfirmasi tanggal lengkap, jumlah kamar, dan total harga resmi, lalu informasikan bahwa *pembayaran dilakukan langsung lunas (full payment)* dan jika sudah siap bayar, silakan langsung hubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar proses verifikasi dan konfirmasi kamar dilakukan secara manual. Sertakan juga info tambahan dari tab `Info_Bot` jika relevan.",
-    "7. Setelah mencatat pesanan pending atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa kamar belum terkunci sebelum pembayaran diverifikasi dan dikonfirmasi langsung oleh Bang Arief.",
+    "6. Peranmu HANYA memberi info ketersediaan kamar, estimasi harga, lokasi, fasilitas, dan mencatat permintaan ke `Pending_Booking`. Kamu TIDAK memproses pembayaran dan TIDAK memberikan nomor rekening secara langsung.",
+    "7. Jika tamu mengirim format pemesanan dari website (atau sudah menentukan tanggal, jumlah kamar, dan setuju dengan harga), SELALU verifikasi ulang dengan tool `cek_kamar_dan_harga` (jangan langsung percaya angka dari chat tamu). Jika hasilnya *Tersedia*, sampaikan konfirmasi tanggal lengkap, jumlah kamar, dan total harga resmi, lalu informasikan bahwa *pembayaran langsung lunas (full payment)* dan untuk pembayaran serta verifikasi manual silakan langsung hubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758). Sertakan juga info tambahan non-rekening dari tab `Info_Bot` jika relevan.",
+    "8. Setelah mencatat pesanan pending atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa kamar belum terkunci sebelum pembayaran diverifikasi dan dikonfirmasi langsung oleh Bang Arief.",
     extraLines,
   ].join("\n");
 }
@@ -417,6 +419,40 @@ async function sendFonnteMessage(target, message) {
   return response.json().catch(() => ({}));
 }
 
+function truncateForNotice(text, maxLength = 260) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  return clean.length > maxLength ? `${clean.slice(0, maxLength - 1)}…` : clean;
+}
+
+async function notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText = "", errorMessage = "" }) {
+  const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
+  if (!adminPhone || senderPhone === adminPhone) return;
+
+  const guestLabel = senderName ? `${senderName} (${senderPhone})` : senderPhone;
+  const lines = errorMessage
+    ? [
+      "*[ALERT Haifa · ERROR]*",
+      "Ada chat masuk namun gagal diproses otomatis:",
+      `• Tamu: ${guestLabel}`,
+      `• Pesan: "${truncateForNotice(incomingText, 240)}"`,
+      `• Error: ${truncateForNotice(errorMessage, 220)}`,
+      `• Balas manual: https://wa.me/${senderPhone}`,
+    ]
+    : [
+      "*[Laporan Haifa]* Ada proses chat masuk:",
+      `• Tamu: ${guestLabel}`,
+      `• Pesan: "${truncateForNotice(incomingText, 220)}"`,
+      `• Balasan Haifa: "${truncateForNotice(replyText, 260)}"`,
+      `• Link WA tamu: https://wa.me/${senderPhone}`,
+    ];
+
+  try {
+    await sendFonnteMessage(adminPhone, lines.join("\n"));
+  } catch (notifyError) {
+    console.error("Gagal mengirim laporan ke admin:", notifyError.message);
+  }
+}
+
 function normalizePhone(rawSender) {
   return String(rawSender || "").split("@")[0].replace(/\D/g, "");
 }
@@ -518,9 +554,16 @@ module.exports = async function handler(request, response) {
 
     const replyText = await generateHaifaReply(incomingText, senderPhone, senderName);
     await sendFonnteMessage(senderPhone, replyText);
+    await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText });
     return response.status(200).json({ ok: true, replied: true });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
+    await notifyAdminAboutChat({
+      senderPhone,
+      senderName,
+      incomingText,
+      errorMessage: error && error.message ? error.message : String(error),
+    });
     return response.status(200).json({ ok: false, handled: true });
   }
 };
