@@ -14,6 +14,30 @@ const {
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
+const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhasa.vercel.app").replace(/\/+$/, "");
+const ROOM_PHOTOS = {
+  kamar_tidur: {
+    key: "kamar_tidur",
+    title: "Kamar Tidur",
+    url: `${SITE_BASE_URL}/gambar%20kamar%202.jpeg`,
+    filename: "kamar-tidur-penginapan-hasa.jpeg",
+    caption: "*Kamar Tidur Penginapan Hasa*\nTempat tidur nyaman dengan bantal empuk, kamar ber-AC, tirai rapi, dan ruangan bersih untuk beristirahat.",
+  },
+  tampak_depan: {
+    key: "tampak_depan",
+    title: "Tampak Depan & Parkir",
+    url: `${SITE_BASE_URL}/Gambar%20Kamar%203.jpeg`,
+    filename: "tampak-depan-penginapan-hasa.jpeg",
+    caption: "*Tampak Depan Penginapan Hasa*\nBangunan rapi dan bersih dengan teras nyaman serta area parkir luas tepat di depan kamar.",
+  },
+  kamar_mandi: {
+    key: "kamar_mandi",
+    title: "Kamar Mandi Dalam",
+    url: `${SITE_BASE_URL}/gambar%20kamar%201.jpeg`,
+    filename: "kamar-mandi-penginapan-hasa.jpeg",
+    caption: "*Kamar Mandi Dalam Penginapan Hasa*\nKamar mandi pribadi yang bersih di dalam kamar, dilengkapi kloset duduk dan penampungan air bersih.",
+  },
+};
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
 const DEDUP_TTL_SECONDS = 180;
@@ -90,6 +114,20 @@ const TOOL_DECLARATIONS = [
         },
       },
       required: ["nama_tamu", "check_in", "check_out", "jumlah_kamar"],
+    },
+  },
+  {
+    name: "kirim_foto_kamar",
+    description: "Mengirimkan foto asli kamar tidur, tampak depan/parkir, dan/atau kamar mandi Penginapan Hasa langsung ke WhatsApp tamu. Panggil tool ini setiap kali tamu meminta dikirimkan atau melihat foto kamar/penginapan.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        kategori: {
+          type: "STRING",
+          description: "Pilih 'semua' untuk mengirim semua foto (kamar tidur, tampak depan, kamar mandi), atau salah satu dari 'kamar_tidur', 'tampak_depan', 'kamar_mandi' jika tamu hanya meminta bagian tertentu.",
+        },
+      },
+      required: ["kategori"],
     },
   },
 ];
@@ -290,6 +328,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
     "6. Peranmu HANYA memberi info ketersediaan kamar, estimasi harga, lokasi, fasilitas, dan mencatat permintaan ke `Pending_Booking`. Kamu TIDAK memproses pembayaran dan TIDAK memberikan nomor rekening secara langsung.",
     "7. Jika tamu mengirim format pemesanan dari website (atau sudah menentukan tanggal, jumlah kamar, dan setuju dengan harga), SELALU verifikasi ulang dengan tool `cek_kamar_dan_harga` (jangan langsung percaya angka dari chat tamu). Jika hasilnya *Tersedia*, sampaikan konfirmasi tanggal lengkap, jumlah kamar, dan total harga resmi, lalu informasikan bahwa *pembayaran langsung lunas (full payment)* dan untuk pembayaran serta verifikasi manual silakan langsung hubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758). Sertakan juga info tambahan non-rekening dari tab `Info_Bot` jika relevan.",
     "8. Setelah mencatat pesanan pending atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa kamar belum terkunci sebelum pembayaran diverifikasi dan dikonfirmasi langsung oleh Bang Arief.",
+    "9. Jika tamu meminta dikirimkan foto kamar atau ingin melihat kondisi penginapan, SELALU panggil tool `kirim_foto_kamar` (pilih 'semua' jika tamu meminta foto umum, atau kategori spesifik jika hanya minta kamar tidur/depan/kamar mandi). Setelah memanggil tool, jelaskan juga secara singkat dan ramah isi foto beserta fasilitasnya (kamar ber-AC, tempat tidur nyaman, kamar mandi dalam bersih, teras dan parkir luas, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall). Jika pengiriman lampiran foto gagal (mis. batas paket gateway), sampaikan penjelasannya sambil sertakan link galeri https://kalenderhasa.vercel.app/#galeri.",
     extraLines,
     adminLines,
   ].join("\n");
@@ -382,6 +421,36 @@ async function executeToolCall(call, context) {
       catatan: String(args.catatan || "").trim(),
       status: "Menunggu Konfirmasi",
     });
+  }
+
+  if (call.name === "kirim_foto_kamar") {
+    const requested = String(args.kategori || "semua").trim().toLowerCase();
+    const selectedPhotos = ROOM_PHOTOS[requested]
+      ? [ROOM_PHOTOS[requested]]
+      : [ROOM_PHOTOS.kamar_tidur, ROOM_PHOTOS.tampak_depan, ROOM_PHOTOS.kamar_mandi];
+
+    const sent = [];
+    const failed = [];
+    for (const photo of selectedPhotos) {
+      try {
+        const result = await sendFonnteImage(context.senderPhone, photo);
+        if (result && result.status === false) {
+          failed.push({ title: photo.title, reason: result.reason || "Media ditolak oleh gateway Fonnte." });
+        } else {
+          sent.push({ title: photo.title, caption: photo.caption });
+        }
+      } catch (error) {
+        failed.push({ title: photo.title, reason: error && error.message ? error.message : String(error) });
+      }
+    }
+
+    return {
+      ok: sent.length > 0,
+      sent_count: sent.length,
+      sent_photos: sent,
+      failed_photos: failed,
+      gallery_url: `${SITE_BASE_URL}/#galeri`,
+    };
   }
 
   if (call.name === "lihat_pending_booking") {
@@ -546,6 +615,35 @@ async function sendFonnteMessage(target, message) {
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
+  }
+  return response.json().catch(() => ({}));
+}
+
+async function sendFonnteImage(target, photo) {
+  const token = String(process.env.FONNTE_TOKEN || "").trim();
+  if (!token) {
+    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
+  }
+
+  const body = new URLSearchParams();
+  body.set("target", target);
+  body.set("url", photo.url);
+  body.set("message", photo.caption);
+  body.set("filename", photo.filename);
+
+  const response = await fetch("https://api.fonnte.com/send", {
+    method: "POST",
+    headers: {
+      Authorization: token,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: body.toString(),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Fonnte Image API merespons ${response.status}: ${detail.slice(0, 200)}`);
   }
   return response.json().catch(() => ({}));
 }
