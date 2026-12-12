@@ -126,6 +126,8 @@ h1, h2, h3, p { margin: 0; }
   background: linear-gradient(180deg, #1b8c49 0%, #15763c 100%);
   box-shadow: 0 6px 16px rgba(21, 118, 60, 0.22);
   color: #fff;
+  text-align: left;
+  white-space: normal;
 }
 
 .brand-contact:hover {
@@ -134,8 +136,9 @@ h1, h2, h3, p { margin: 0; }
   box-shadow: 0 8px 20px rgba(21, 118, 60, 0.28);
 }
 
-.brand-contact-copy { display: grid; min-width: 0; }
-.brand-contact-copy > span { font-size: 13px; }
+.brand-contact-copy { display: grid; min-width: 0; gap: 2px; }
+.brand-contact-copy > span { font-size: 13px; line-height: 1.15; }
+.brand-contact-copy > small { color: rgba(255, 255, 255, 0.88); font-size: 10.5px; font-weight: 500; line-height: 1.15; }
 .brand-whatsapp-icon { width: 19px; height: 19px; flex: 0 0 auto; color: #fff; }
 
 .brand-location {
@@ -1491,6 +1494,7 @@ h1 {
   .brand-logo { height: 46px; }
   .brand-shortcut { min-height: 36px; padding: 6px 10px; gap: 6px; font-size: 11.5px; }
   .brand-contact-copy > span { font-size: 11.5px; }
+  .brand-contact-copy > small { font-size: 9px; }
   .topbar { min-height: 54px; }
   .breadcrumb { font-size: 12px; }
   .live-status { padding: 6px 8px; font-size: 0; gap: 0; }
@@ -1569,6 +1573,7 @@ h1 {
 @media (max-width: 380px) {
   .brand-shortcut { padding: 5px 8px; font-size: 10.5px; }
   .brand-contact-copy > span { font-size: 10.5px; }
+  .brand-contact-copy > small { font-size: 8.2px; }
   .brand-whatsapp-icon, .brand-location-icon { width: 15px; height: 15px; }
   .day-badge { padding: 2px 3px; font-size: 7.2px; }
 }
