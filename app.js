@@ -39,6 +39,9 @@ const WHATSAPP_NUMBER = "6285787387758";
 const HOLIDAY_SURCHARGE = 100000;
 const SPECIAL_RATE_DATE = "2026-12-31";
 const SPECIAL_NIGHTLY_RATE = 230000;
+const SHORT_HOLIDAY_NIGHTLY_RATE = 200000;
+const DAILY_WEEKDAY_RATE = 150000;
+const DAILY_SATURDAY_RATE = 180000;
 const LOCATION_MARKERS = [
   { name: "Penginapan Hasa", latitude: 0.898158, longitude: 108.963624, labelDirection: "top" },
   { name: "Singkawang Grand Mall", latitude: 0.8985222, longitude: 108.9693142, labelDirection: "right" },
@@ -186,19 +189,28 @@ function renderBookingQuote() {
 
   elements.bookingTotalLabel.textContent = "Estimasi total";
   let holidayNights = 0;
-  let specialRateNights = 0;
+  const nightTimestamps = [];
   for (let night = 0; night < nights; night += 1) {
     const nightTimestamp = checkInTimestamp + night * DAY_MS;
+    nightTimestamps.push(nightTimestamp);
     if (isHolidayNight(nightTimestamp)) holidayNights += 1;
-    if (dateKeyFromTimestamp(nightTimestamp) === SPECIAL_RATE_DATE) specialRateNights += 1;
   }
   const isShortHolidayStay = holidayNights > 0 && nights <= 2;
-  const nightlyRate = isShortHolidayStay
-    ? 200000
-    : nights <= 2 ? 180000 : nights <= 7 ? 150000 : 100000;
   const holidaySurcharge = holidayNights > 0 && nights > 2 ? HOLIDAY_SURCHARGE : 0;
-  const regularRateNights = nights - specialRateNights;
-  const total = (regularRateNights * nightlyRate + specialRateNights * SPECIAL_NIGHTLY_RATE) * roomCount + holidaySurcharge;
+  const baseStayCostPerRoom = nightTimestamps.reduce((sum, nightTimestamp) => {
+    if (dateKeyFromTimestamp(nightTimestamp) === SPECIAL_RATE_DATE) {
+      return sum + SPECIAL_NIGHTLY_RATE;
+    }
+    if (isShortHolidayStay) {
+      return sum + SHORT_HOLIDAY_NIGHTLY_RATE;
+    }
+    if (nights <= 2) {
+      const isSaturday = new Date(nightTimestamp).getUTCDay() === 6;
+      return sum + (isSaturday ? DAILY_SATURDAY_RATE : DAILY_WEEKDAY_RATE);
+    }
+    return sum + (nights <= 7 ? 150000 : 100000);
+  }, 0);
+  const total = baseStayCostPerRoom * roomCount + holidaySurcharge;
   elements.bookingRateSummary.textContent = `${stayPeriodSummary}.`;
   elements.bookingTotal.textContent = formatCurrency(total);
   elements.bookingDetails.hidden = false;
