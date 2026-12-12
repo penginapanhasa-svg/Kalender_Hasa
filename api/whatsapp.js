@@ -7,7 +7,7 @@ const {
   savePendingBookingToSheet,
 } = require("../lib/hasa_bot");
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
 const FALLBACK_MEMORY = new Map();

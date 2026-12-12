@@ -62,7 +62,7 @@ Chatbot **Haifa** berjalan langsung di Vercel milikmu (`/api/whatsapp`), membaca
    | `GSHEET_WEBHOOK_URL` | Web app URL (`/exec`) dari Google Apps Script |
    | `GSHEET_WEBHOOK_SECRET` | Nilai `BOT_SECRET` yang kamu tulis di `Code.gs` |
 
-   *(Opsional)* `GEMINI_MODEL` — default-nya `gemini-2.5-flash` (tidak perlu diisi kecuali ingin mengganti model).
+   *(Opsional)* `GEMINI_MODEL` — default-nya `gemini-3.5-flash-lite` (tidak perlu diisi kecuali ingin mengganti model).
 
 4. Setelah semua disimpan, masuk ke tab **Deployments** di Vercel → klik titik tiga pada deployment terbaru → **Redeploy** agar semua Environment Variables aktif.
 
