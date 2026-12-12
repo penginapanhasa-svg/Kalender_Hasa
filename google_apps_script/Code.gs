@@ -316,6 +316,23 @@ function normalizePhoneCompare(value) {
   return digits;
 }
 
+function findLastPopulatedRow(sheet, colIndexes) {
+  const maxRow = sheet.getLastRow();
+  if (maxRow < 2) return 1;
+  const lastCol = sheet.getLastColumn();
+  const values = sheet.getRange(2, 1, maxRow - 1, lastCol).getValues();
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const row = values[index];
+    for (let c = 0; c < colIndexes.length; c += 1) {
+      const col = colIndexes[c];
+      if (col !== -1 && String(row[col] || "").trim() !== "") {
+        return index + 2;
+      }
+    }
+  }
+  return 1;
+}
+
 function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
   const cleanName = String(guestName || "").trim();
   const cleanPhone = String(guestPhone || "").trim();
@@ -356,19 +373,26 @@ function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
 
   const normalizedPhone = normalizePhoneCompare(cleanPhone);
   const lowerName = cleanName.toLowerCase();
-  const lastRow = sheet.getLastRow();
+  const lastPopulatedRow = findLastPopulatedRow(sheet, [idCol, nameCol, phoneCol]);
 
-  if (lastRow >= 2) {
-    const values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  if (lastPopulatedRow >= 2) {
+    const values = sheet.getRange(2, 1, lastPopulatedRow - 1, lastCol).getValues();
     for (let index = 0; index < values.length; index += 1) {
       const row = values[index];
+      const rowId = idCol === -1 ? "" : String(row[idCol] || "").trim();
       const rowName = nameCol === -1 ? "" : String(row[nameCol] || "").trim();
       const rowPhone = phoneCol === -1 ? "" : String(row[phoneCol] || "").trim();
-      const phoneMatches = normalizedPhone && normalizePhoneCompare(rowPhone) === normalizedPhone;
-      const nameMatches = !normalizedPhone && lowerName && rowName.toLowerCase() === lowerName;
+      const phoneMatches = Boolean(normalizedPhone && normalizePhoneCompare(rowPhone) === normalizedPhone);
+      const nameMatches = Boolean(lowerName && (
+        rowName.toLowerCase() === lowerName
+        || rowId.toLowerCase() === lowerName
+      ));
 
       if (phoneMatches || nameMatches) {
         const targetRow = index + 2;
+        if (idCol !== -1 && !rowId && (cleanName || cleanPhone)) {
+          sheet.getRange(targetRow, idCol + 1).setValue(cleanName || cleanPhone);
+        }
         if (nameCol !== -1 && cleanName && !rowName) {
           sheet.getRange(targetRow, nameCol + 1).setValue(cleanName);
         }
@@ -380,22 +404,19 @@ function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
         return {
           created: false,
           row: targetRow,
-          id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+          id: rowId || cleanName || cleanPhone,
         };
       }
     }
   }
 
   const rowData = new Array(lastCol).fill("");
-  let generatedId = "";
-  if (idCol !== -1) {
-    generatedId = generateNextBookingId(sheet, idCol, 0);
-    rowData[idCol] = generatedId;
-  }
+  const guestIdValue = cleanName || cleanPhone;
+  if (idCol !== -1) rowData[idCol] = guestIdValue;
   if (nameCol !== -1 && cleanName) rowData[nameCol] = cleanName;
   if (phoneCol !== -1 && cleanPhone) rowData[phoneCol] = cleanPhone;
 
-  const targetRow = sheet.getLastRow() + 1;
+  const targetRow = lastPopulatedRow + 1;
   if (phoneCol !== -1) {
     sheet.getRange(targetRow, phoneCol + 1).setNumberFormat("@");
   }
@@ -404,7 +425,7 @@ function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
   return {
     created: true,
     row: targetRow,
-    id: generatedId,
+    id: guestIdValue,
   };
 }
 
@@ -482,7 +503,7 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     if (hpCol !== -1 && payload.no_wa) rowData[hpCol] = String(payload.no_wa).trim();
     if (noteCol !== -1 && payload.catatan) rowData[noteCol] = String(payload.catatan).trim();
 
-    const targetRow = sheet.getLastRow() + 1;
+    const targetRow = findLastPopulatedRow(sheet, [idCol, checkInCol, labelCol]) + 1;
     if (hpCol !== -1) {
       sheet.getRange(targetRow, hpCol + 1).setNumberFormat("@");
     }
