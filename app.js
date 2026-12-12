@@ -613,5 +613,126 @@ navLinks.forEach((link) => {
   });
 });
 
+function initGalleryCarousel() {
+  const track = document.querySelector("#gallery-track");
+  const prevButton = document.querySelector("#gallery-prev");
+  const nextButton = document.querySelector("#gallery-next");
+  const counter = document.querySelector("#gallery-counter");
+  const dots = Array.from(document.querySelectorAll(".gallery-dot"));
+  const thumbs = Array.from(document.querySelectorAll(".gallery-thumb"));
+  if (!track) return;
+
+  const slides = Array.from(track.querySelectorAll(".gallery-slide"));
+  const totalSlides = slides.length;
+  if (totalSlides === 0) return;
+
+  let activeIndex = 0;
+  let scrollFrame = null;
+
+  function updateIndicators(index) {
+    activeIndex = Math.max(0, Math.min(totalSlides - 1, index));
+    if (counter) counter.textContent = `${activeIndex + 1} / ${totalSlides}`;
+    dots.forEach((dot, dotIndex) => {
+      const isActive = dotIndex === activeIndex;
+      dot.classList.toggle("active", isActive);
+      dot.setAttribute("aria-selected", String(isActive));
+    });
+    thumbs.forEach((thumb, thumbIndex) => {
+      const isActive = thumbIndex === activeIndex;
+      thumb.classList.toggle("active", isActive);
+      thumb.setAttribute("aria-pressed", String(isActive));
+    });
+  }
+
+  function goToSlide(index, behavior = "smooth") {
+    const wrappedIndex = ((index % totalSlides) + totalSlides) % totalSlides;
+    const width = track.clientWidth;
+    if (width > 0) {
+      track.scrollTo({ left: wrappedIndex * width, behavior });
+    }
+    updateIndicators(wrappedIndex);
+  }
+
+  function syncFromScroll() {
+    scrollFrame = null;
+    const width = track.clientWidth;
+    if (width <= 0) return;
+    const index = Math.round(track.scrollLeft / width);
+    if (index !== activeIndex) updateIndicators(index);
+  }
+
+  track.addEventListener("scroll", () => {
+    if (scrollFrame !== null) return;
+    scrollFrame = window.requestAnimationFrame(syncFromScroll);
+  }, { passive: true });
+
+  if (prevButton) prevButton.addEventListener("click", () => goToSlide(activeIndex - 1));
+  if (nextButton) nextButton.addEventListener("click", () => goToSlide(activeIndex + 1));
+
+  [...dots, ...thumbs].forEach((control) => {
+    control.addEventListener("click", () => {
+      const targetIndex = Number(control.dataset.slideTarget);
+      if (Number.isInteger(targetIndex)) goToSlide(targetIndex);
+    });
+  });
+
+  track.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      goToSlide(activeIndex - 1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      goToSlide(activeIndex + 1);
+    }
+  });
+
+  let pointerDown = false;
+  let pointerId = null;
+  let dragStartX = 0;
+  let dragStartScrollLeft = 0;
+
+  track.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    pointerDown = true;
+    pointerId = event.pointerId;
+    dragStartX = event.clientX;
+    dragStartScrollLeft = track.scrollLeft;
+    track.classList.add("is-dragging");
+    track.setPointerCapture(pointerId);
+  });
+
+  track.addEventListener("pointermove", (event) => {
+    if (!pointerDown || event.pointerId !== pointerId) return;
+    const deltaX = event.clientX - dragStartX;
+    track.scrollLeft = dragStartScrollLeft - deltaX;
+  });
+
+  function finishMouseDrag(event) {
+    if (!pointerDown || event.pointerId !== pointerId) return;
+    pointerDown = false;
+    track.classList.remove("is-dragging");
+    if (track.hasPointerCapture(pointerId)) track.releasePointerCapture(pointerId);
+    const deltaX = event.clientX - dragStartX;
+    const threshold = Math.min(80, track.clientWidth * 0.18);
+    if (Math.abs(deltaX) > threshold) {
+      goToSlide(deltaX < 0 ? activeIndex + 1 : activeIndex - 1);
+    } else {
+      goToSlide(activeIndex);
+    }
+  }
+
+  track.addEventListener("pointerup", finishMouseDrag);
+  track.addEventListener("pointercancel", finishMouseDrag);
+
+  window.addEventListener("resize", () => {
+    const width = track.clientWidth;
+    if (width > 0) track.scrollTo({ left: activeIndex * width, behavior: "auto" });
+  });
+
+  updateIndicators(0);
+}
+
+initGalleryCarousel();
+
 loadData();
 startAutoRefresh();
