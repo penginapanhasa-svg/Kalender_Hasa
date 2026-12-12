@@ -78,14 +78,6 @@
             </svg>
             <span>Cek harga</span>
           </a>
-          <a class="nav-link" href="#kalender">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
-              <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
-              <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path>
-            </svg>
-            <span>Ketersediaan</span>
-          </a>
           <a class="nav-link" href="#lokasi">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"></path>
@@ -100,6 +92,14 @@
               <path d="m20.5 15.5-4.8-4.5-6.2 6"></path>
             </svg>
             <span>Galeri kamar</span>
+          </a>
+          <a class="nav-link" href="#kalender">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
+              <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
+              <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path>
+            </svg>
+            <span>Ketersediaan</span>
           </a>
         </nav>
 
@@ -154,7 +154,7 @@
 
           <section class="booking-card" id="cek-harga" aria-labelledby="booking-title">
             <div class="booking-heading">
-              <div class="section-badge">LANGKAH 1 · TANGGAL MENGINAP</div>
+              <div class="section-badge">TANGGAL MENGINAP</div>
               <h2 id="booking-title">Cek kamar &amp; estimasi harga</h2>
               <p>Tentukan tanggal check-in, check-out, dan jumlah kamar yang dibutuhkan.</p>
             </div>
@@ -206,40 +206,6 @@
             <p class="booking-disclaimer">
               Harga dan ketersediaan adalah estimasi; kamar belum dipesan sebelum dikonfirmasi Hasa melalui WhatsApp. Masa inap lebih dari 14 malam atau lebih dari 2 kamar perlu konfirmasi manual.
             </p>
-          </section>
-
-          <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan kamar">
-            <div class="calendar-card">
-              <div class="calendar-toolbar">
-                <div>
-                  <div class="section-badge">LANGKAH 2 · PILIH TANGGAL</div>
-                  <h2 id="month-label">Memuat kalender…</h2>
-                </div>
-                <div class="month-controls" aria-label="Pilih bulan">
-                  <button class="icon-button" id="previous-month" type="button" aria-label="Bulan sebelumnya">
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"></path></svg>
-                  </button>
-                  <button class="today-button" id="current-month" type="button">Hari ini</button>
-                  <button class="icon-button" id="next-month" type="button" aria-label="Bulan berikutnya">
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5"></path></svg>
-                  </button>
-                </div>
-              </div>
-
-              <div class="calendar-meta">
-                <p class="calendar-help">Ketuk tanggal pada kalender untuk mengisi check-in otomatis. Check-out dapat disesuaikan pada formulir di atas.</p>
-                <div class="calendar-legend" aria-label="Keterangan status kamar">
-                  <span class="calendar-legend-item is-available"><span class="day-badge-dot" aria-hidden="true"></span>Tersedia</span>
-                  <span class="calendar-legend-item is-full"><span class="day-badge-dot" aria-hidden="true"></span>Penuh</span>
-                </div>
-              </div>
-              <div class="calendar-frame">
-                <div class="weekday-row" aria-hidden="true">
-                  <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span class="is-weekend">Sab</span><span class="is-weekend">Min</span>
-                </div>
-                <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
-              </div>
-            </div>
           </section>
 
           <section class="location-card" id="lokasi" aria-labelledby="location-title">
@@ -390,6 +356,40 @@
                     <span>Kamar mandi</span>
                   </button>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan kamar">
+            <div class="calendar-card">
+              <div class="calendar-toolbar">
+                <div>
+                  <div class="section-badge">KALENDER KETERSEDIAAN</div>
+                  <h2 id="month-label">Memuat kalender…</h2>
+                </div>
+                <div class="month-controls" aria-label="Pilih bulan">
+                  <button class="icon-button" id="previous-month" type="button" aria-label="Bulan sebelumnya">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"></path></svg>
+                  </button>
+                  <button class="today-button" id="current-month" type="button">Hari ini</button>
+                  <button class="icon-button" id="next-month" type="button" aria-label="Bulan berikutnya">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5"></path></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="calendar-meta">
+                <p class="calendar-help">Ketuk tanggal pada kalender untuk mengisi check-in otomatis. Check-out dapat disesuaikan pada formulir di atas.</p>
+                <div class="calendar-legend" aria-label="Keterangan status kamar">
+                  <span class="calendar-legend-item is-available"><span class="day-badge-dot" aria-hidden="true"></span>Tersedia</span>
+                  <span class="calendar-legend-item is-full"><span class="day-badge-dot" aria-hidden="true"></span>Penuh</span>
+                </div>
+              </div>
+              <div class="calendar-frame">
+                <div class="weekday-row" aria-hidden="true">
+                  <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span class="is-weekend">Sab</span><span class="is-weekend">Min</span>
+                </div>
+                <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
               </div>
             </div>
           </section>
