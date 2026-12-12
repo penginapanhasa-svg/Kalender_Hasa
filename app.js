@@ -28,6 +28,14 @@ const elements = {
   shareLocationButton: document.querySelector("#share-location-button"),
   shareLocationStatus: document.querySelector("#share-location-status"),
 };
+const mascotElements = {
+  widget: document.querySelector("#mascot-widget"),
+  bubble: document.querySelector("#mascot-bubble"),
+  message: document.querySelector("#mascot-message"),
+  toggle: document.querySelector("#mascot-toggle"),
+  close: document.querySelector("#mascot-close"),
+};
+let mascotCelebrateTimer = null;
 
 let records = [];
 let selectedDateKey = "";
@@ -279,11 +287,13 @@ function renderBookingQuote() {
   if (availability === "unavailable") {
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
+    notifyMascot("Yah, tanggal itu sudah penuh nih. Coba cek tanggal lain yang bertanda Tersedia di kalender ya!", { open: true });
     return;
   }
 
   elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
+  notifyMascot(`Kamar tersedia untuk ${nights} malam! Estimasi ${formatCurrency(total)}, tinggal klik tombol WhatsApp buat konfirmasi ya~`, { open: true, excited: true });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
     `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -747,6 +757,97 @@ function initGalleryCarousel() {
 }
 
 initGalleryCarousel();
+
+function setMascotOpen(isOpen) {
+  if (!mascotElements.widget || !mascotElements.toggle) return;
+  mascotElements.widget.classList.toggle("is-open", isOpen);
+  mascotElements.toggle.setAttribute("aria-expanded", String(isOpen));
+}
+
+function notifyMascot(text, { open = false, excited = false } = {}) {
+  if (!mascotElements.widget || !mascotElements.message) return;
+  mascotElements.message.textContent = text;
+  if (open) setMascotOpen(true);
+  if (excited) {
+    mascotElements.widget.classList.remove("is-excited");
+    void mascotElements.widget.offsetWidth;
+    mascotElements.widget.classList.add("is-excited");
+    if (mascotCelebrateTimer) window.clearTimeout(mascotCelebrateTimer);
+    mascotCelebrateTimer = window.setTimeout(() => {
+      mascotElements.widget.classList.remove("is-excited");
+    }, 620);
+  }
+}
+
+function initMascotAssistant() {
+  if (!mascotElements.widget || !mascotElements.toggle) return;
+
+  const greetingTips = [
+    "Hai! Aku Naya, siap bantu kamu cek kamar & harga di Penginapan Hasa~",
+    "Pilih tanggal check-in dan check-out di atas untuk lihat estimasi harga langsung ya!",
+    "Mau lihat foto kamar tidur, tampak depan, dan kamar mandi? Bisa geser-geser di Galeri lho!",
+    "Penginapan Hasa dekat Singkawang Grand Mall dan punya area parkir luas~",
+  ];
+  let tipIndex = 0;
+
+  mascotElements.toggle.addEventListener("click", () => {
+    const willOpen = !mascotElements.widget.classList.contains("is-open");
+    if (willOpen) {
+      tipIndex = (tipIndex + 1) % greetingTips.length;
+      notifyMascot(greetingTips[tipIndex], { open: true, excited: true });
+    } else {
+      setMascotOpen(false);
+    }
+  });
+
+  if (mascotElements.close) {
+    mascotElements.close.addEventListener("click", () => setMascotOpen(false));
+  }
+
+  const actionTargets = {
+    harga: {
+      selector: "#cek-harga",
+      message: "Masukkan tanggal check-in, check-out, dan jumlah kamar di sini untuk cek estimasi harga ya!",
+      focusSelector: "#booking-check-in",
+    },
+    galeri: {
+      selector: "#galeri",
+      message: "Ini galeri foto kamarnya! Geser ke kiri atau kanan untuk melihat semua ruangan~",
+    },
+    lokasi: {
+      selector: "#lokasi",
+      message: "Penginapan Hasa strategis banget, dekat Singkawang Grand Mall, Three Koi, dan Tugu AI!",
+    },
+    kalender: {
+      selector: "#kalender",
+      message: "Ketuk tanggal bertanda Tersedia di kalender untuk langsung mengisi tanggal check-in ya!",
+    },
+  };
+
+  mascotElements.widget.querySelectorAll("[data-mascot-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const config = actionTargets[button.dataset.mascotAction];
+      if (!config) return;
+      const target = document.querySelector(config.selector);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (config.focusSelector) {
+        const focusTarget = document.querySelector(config.focusSelector);
+        if (focusTarget) window.setTimeout(() => focusTarget.focus(), 420);
+      }
+      notifyMascot(config.message, { open: true, excited: true });
+    });
+  });
+
+  if (window.matchMedia("(max-width: 600px)").matches) {
+    window.setTimeout(() => {
+      if (mascotElements.widget.classList.contains("is-open") && !elements.bookingCheckIn.value) {
+        setMascotOpen(false);
+      }
+    }, 6500);
+  }
+}
+
+initMascotAssistant();
 
 loadData();
 startAutoRefresh();
