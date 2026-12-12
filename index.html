@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=28" />
+    <link rel="stylesheet" href="./styles.css?v=29" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=32" defer></script>
+    <script src="./app.js?v=33" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -162,10 +162,12 @@
               <label class="booking-field" for="booking-check-in">
                 <span>Tanggal check-in</span>
                 <input id="booking-check-in" type="date" />
+                <small class="booking-date-preview" id="booking-check-in-preview">Pilih tanggal check-in</small>
               </label>
               <label class="booking-field" for="booking-check-out">
                 <span>Tanggal check-out</span>
                 <input id="booking-check-out" type="date" />
+                <small class="booking-date-preview" id="booking-check-out-preview">Pilih tanggal check-out</small>
               </label>
               <label class="booking-field" for="booking-room-count">
                 <span>Jumlah kamar</span>
@@ -173,6 +175,14 @@
                   <option value="1">1 kamar</option>
                   <option value="2">2 kamar</option>
                 </select>
+                <small class="booking-field-note">
+                  Pemesanan lebih dari 2 kamar
+                  <a
+                    href="https://wa.me/628980398712?text=Halo%20Haifa%2C%20saya%20ingin%20memesan%20lebih%20dari%202%20kamar%20di%20Penginapan%20Hasa."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >hubungi Haifa</a>.
+                </small>
               </label>
             </div>
             <div class="booking-result" aria-live="polite">
@@ -194,7 +204,12 @@
               </div>
             </div>
             <p class="booking-disclaimer">
-              Harga dan ketersediaan adalah estimasi; kamar belum dipesan sebelum dikonfirmasi Hasa melalui WhatsApp. Masa inap lebih dari 14 malam perlu konfirmasi manual.
+              Harga dan ketersediaan adalah estimasi; kamar belum dipesan sebelum dikonfirmasi Hasa melalui WhatsApp. Masa inap lebih dari 14 malam perlu konfirmasi manual, dan pemesanan lebih dari 2 kamar hubungi
+              <a
+                href="https://wa.me/628980398712?text=Halo%20Haifa%2C%20saya%20ingin%20memesan%20lebih%20dari%202%20kamar%20di%20Penginapan%20Hasa."
+                target="_blank"
+                rel="noopener noreferrer"
+              >Haifa via WhatsApp</a>.
             </p>
           </section>
 

@@ -422,6 +422,7 @@ h1 {
 
 .booking-fields {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-top: 20px;
@@ -434,6 +435,32 @@ h1 {
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 700;
+}
+
+.booking-date-preview,
+.booking-field-note {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.booking-date-preview.has-date {
+  color: var(--olive-deep);
+  font-weight: 700;
+}
+
+.booking-field-note a,
+.booking-disclaimer a {
+  color: var(--olive-deep);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.booking-field-note a:hover,
+.booking-disclaimer a:hover {
+  color: var(--terracotta);
 }
 
 .booking-field input,

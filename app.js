@@ -16,6 +16,8 @@ const elements = {
   lastUpdated: document.querySelector("#last-updated"),
   bookingCheckIn: document.querySelector("#booking-check-in"),
   bookingCheckOut: document.querySelector("#booking-check-out"),
+  bookingCheckInPreview: document.querySelector("#booking-check-in-preview"),
+  bookingCheckOutPreview: document.querySelector("#booking-check-out-preview"),
   bookingRoomCount: document.querySelector("#booking-room-count"),
   bookingStatus: document.querySelector("#booking-status"),
   bookingDetails: document.querySelector("#booking-details"),
@@ -136,11 +138,29 @@ function formatBookingDate(value) {
   return timestamp === null
     ? value
     : new Intl.DateTimeFormat("id-ID", {
+      weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(timestamp));
+}
+
+function updateBookingDatePreviews() {
+  if (elements.bookingCheckInPreview) {
+    const hasCheckIn = Boolean(elements.bookingCheckIn.value);
+    elements.bookingCheckInPreview.textContent = hasCheckIn
+      ? formatBookingDate(elements.bookingCheckIn.value)
+      : "Pilih tanggal check-in";
+    elements.bookingCheckInPreview.classList.toggle("has-date", hasCheckIn);
+  }
+  if (elements.bookingCheckOutPreview) {
+    const hasCheckOut = Boolean(elements.bookingCheckOut.value);
+    elements.bookingCheckOutPreview.textContent = hasCheckOut
+      ? formatBookingDate(elements.bookingCheckOut.value)
+      : "Pilih tanggal check-out";
+    elements.bookingCheckOutPreview.classList.toggle("has-date", hasCheckOut);
+  }
 }
 
 function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
@@ -177,6 +197,7 @@ function getStayAvailability(checkInTimestamp, nights, roomCount) {
 }
 
 function renderBookingQuote() {
+  updateBookingDatePreviews();
   elements.bookingWhatsApp.hidden = true;
   elements.bookingDetails.hidden = true;
   elements.bookingStatus.className = "booking-status";
