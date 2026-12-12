@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=27" />
+    <link rel="stylesheet" href="./styles.css?v=28" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=27" defer></script>
+    <script src="./app.js?v=29" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -215,13 +215,27 @@
                 <h2 id="location-title">Penginapan Hasa</h2>
                 <p class="location-coordinates">Singkawang · Koordinat 0.898158, 108.963624</p>
               </div>
-              <a
-                class="location-link"
-                id="location-link"
-                href="https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw"
-                target="_blank"
-                rel="noopener noreferrer"
-              >Buka di Google Maps</a>
+              <div class="location-heading-actions">
+                <a
+                  class="location-navigate-button"
+                  id="navigate-now-link"
+                  href="https://www.google.com/maps/dir/?api=1&amp;destination=0.898158,108.963624&amp;travelmode=driving"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m3 11 18-8-8 18-2.6-7.4L3 11Z"></path>
+                  </svg>
+                  <span>Menuju lokasi sekarang</span>
+                </a>
+                <a
+                  class="location-link"
+                  id="location-link"
+                  href="https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >Buka di Google Maps</a>
+              </div>
             </div>
             <div
               class="location-map"
@@ -258,6 +272,14 @@
                 </span>
               </div>
               <div class="location-share">
+                <button class="location-distance-button" id="check-distance-button" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+                    <circle cx="12" cy="12" r="7"></circle>
+                  </svg>
+                  <span>Cek jarak dari sini</span>
+                </button>
                 <button class="location-share-button" id="share-location-button" type="button">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="18" cy="5" r="3"></circle>
@@ -404,20 +426,27 @@
     </div>
 
     <aside class="mascot-widget is-open" id="mascot-widget" aria-label="Asisten virtual Penginapan Hasa">
-      <div class="mascot-bubble" id="mascot-bubble" role="dialog" aria-label="Pesan asisten Hasa">
+      <div class="mascot-bubble" id="mascot-bubble" role="dialog" aria-label="Pesan asisten Haifa">
         <div class="mascot-bubble-header">
-          <span class="mascot-name"><span class="mascot-online-dot" aria-hidden="true"></span>Hasa · Asisten Penginapan</span>
+          <span class="mascot-name"><span class="mascot-online-dot" aria-hidden="true"></span>Haifa · Asisten Hasa</span>
           <button class="mascot-close" id="mascot-close" type="button" aria-label="Tutup pesan asisten">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"></path></svg>
           </button>
         </div>
         <p class="mascot-message" id="mascot-message" aria-live="polite">
-          Hai! Aku Hasa, siap bantu kamu cek kamar &amp; harga di Penginapan Hasa~
+          Hai! Aku Haifa, siap bantu kamu cek kamar &amp; harga di Penginapan Hasa~
         </p>
         <div class="mascot-actions" aria-label="Bantuan cepat">
           <button class="mascot-chip" type="button" data-mascot-action="harga">Cek harga</button>
           <button class="mascot-chip" type="button" data-mascot-action="galeri">Foto kamar</button>
           <button class="mascot-chip" type="button" data-mascot-action="lokasi">Lokasi</button>
+          <a
+            class="mascot-chip is-navigate"
+            id="mascot-navigate-link"
+            href="https://www.google.com/maps/dir/?api=1&amp;destination=0.898158,108.963624&amp;travelmode=driving"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Menuju lokasi</a>
           <button class="mascot-chip" type="button" data-mascot-action="kalender">Kalender</button>
           <a
             class="mascot-chip is-whatsapp"
@@ -434,7 +463,7 @@
         type="button"
         aria-expanded="true"
         aria-controls="mascot-bubble"
-        aria-label="Buka atau tutup asisten anime Hasa"
+        aria-label="Buka atau tutup asisten anime Haifa"
       >
         <span class="mascot-ping" aria-hidden="true"></span>
         <svg class="mascot-svg" viewBox="0 0 140 156" role="img" aria-hidden="true">

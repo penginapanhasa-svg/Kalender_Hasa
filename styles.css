@@ -917,9 +917,43 @@ h1 {
   font-weight: 500;
 }
 
+.location-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.location-navigate-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 17px;
+  border: 1px solid #a85434;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #cf744e 0%, #ba5f3c 100%);
+  box-shadow: 0 6px 16px rgba(186, 95, 60, 0.24);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.location-navigate-button:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #c26742 0%, #a85231 100%);
+  box-shadow: 0 8px 20px rgba(186, 95, 60, 0.3);
+}
+
+.location-navigate-button:focus-visible { outline: 2px solid var(--olive); outline-offset: 2px; }
+.location-navigate-button svg { width: 16px; height: 16px; flex: 0 0 auto; }
+
 .location-link {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 42px;
   align-items: center;
   justify-content: center;
   padding: 0 16px;
@@ -953,6 +987,16 @@ h1 {
 .location-map .hasa-location-pin { width: 32px; height: 42px; filter: drop-shadow(0 3px 4px rgba(25, 37, 30, .38)); }
 .location-map .hasa-location-pin path { fill: #c26a46; stroke: #fff; stroke-width: 2; }
 .location-map .hasa-location-pin circle { fill: #fff; }
+.location-map .user-location-marker { border: 0; background: transparent; }
+.location-map .user-location-dot {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #2563eb;
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.24), 0 2px 6px rgba(15, 23, 42, 0.3);
+}
 .location-map .location-marker-label {
   border: 1px solid var(--line-strong);
   border-radius: 7px;
@@ -1021,6 +1065,41 @@ h1 {
   border-color: var(--olive-border);
   background: var(--olive-soft);
 }
+
+.location-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.location-distance-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.location-distance-button:hover {
+  transform: translateY(-1px);
+  border-color: var(--olive-border);
+  background: var(--olive-soft);
+  color: var(--olive-deep);
+}
+
+.location-distance-button:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
+.location-distance-button:disabled { cursor: wait; opacity: .7; }
+.location-distance-button svg { width: 16px; height: 16px; color: var(--terracotta); }
 
 .location-share-button {
   display: inline-flex;
@@ -1437,10 +1516,12 @@ h1 {
   .calendar-legend-item .day-badge-dot { display: block; width: 6px; height: 6px; }
 
   .location-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .location-link { width: 100%; }
+  .location-heading-actions { width: 100%; flex-direction: column; }
+  .location-navigate-button, .location-link { width: 100%; }
   .location-map { height: 270px; }
   .location-footer { padding: 13px; }
-  .location-share, .location-share-button { width: 100%; }
+  .location-share { width: 100%; flex-direction: column; }
+  .location-distance-button, .location-share-button { width: 100%; }
 
   .room-gallery-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
   .gallery-media { height: clamp(290px, 52vh, 420px); }
@@ -1573,6 +1654,17 @@ h1 {
   transform: translateY(-1px);
   border-color: var(--olive);
   background: #dfecd8;
+}
+
+.mascot-chip.is-navigate {
+  border-color: #b45a38;
+  background: #c26a46;
+  color: #fff;
+}
+
+.mascot-chip.is-navigate:hover {
+  border-color: #9b4b2c;
+  background: #ae5937;
 }
 
 .mascot-chip.is-whatsapp {

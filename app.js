@@ -25,6 +25,9 @@ const elements = {
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
   locationMap: document.querySelector("#location-map"),
   locationLink: document.querySelector("#location-link"),
+  navigateNowLink: document.querySelector("#navigate-now-link"),
+  mascotNavigateLink: document.querySelector("#mascot-navigate-link"),
+  checkDistanceButton: document.querySelector("#check-distance-button"),
   shareLocationButton: document.querySelector("#share-location-button"),
   shareLocationStatus: document.querySelector("#share-location-status"),
 };
@@ -75,6 +78,10 @@ const LOCATION_MARKERS = [
   { name: "Tugu AI", latitude: 0.8926578960036828, longitude: 108.96358816452178, labelDirection: "bottom" },
 ];
 let autoRefreshTimer = null;
+let locationMapInstance = null;
+let userLocationMarker = null;
+let userRouteLine = null;
+const HASA_COORDS = LOCATION_MARKERS[0];
 visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
 
 function dateKey(date) {
@@ -425,6 +432,7 @@ function renderLocationMap() {
   }
 
   const map = L.map(elements.locationMap, { scrollWheelZoom: false });
+  locationMapInstance = map;
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -585,6 +593,110 @@ async function shareLocation() {
   }
 }
 
+function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const deltaLat = toRadians(lat2 - lat1);
+  const deltaLon = toRadians(lon2 - lon1);
+  const a = Math.sin(deltaLat / 2) ** 2
+    + Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(deltaLon / 2) ** 2;
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistance(distanceKm) {
+  if (distanceKm < 1) {
+    return `${Math.max(10, Math.round(distanceKm * 1000))} m`;
+  }
+  return `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(distanceKm)} km`;
+}
+
+function checkDistanceFromCurrentLocation() {
+  if (!elements.checkDistanceButton) return;
+  if (!navigator.geolocation) {
+    elements.shareLocationStatus.textContent = "Browser tidak mendukung deteksi lokasi. Langsung klik \"Menuju lokasi sekarang\" untuk membuka rute di Google Maps.";
+    elements.shareLocationStatus.hidden = false;
+    return;
+  }
+
+  const labelSpan = elements.checkDistanceButton.querySelector("span");
+  const defaultLabel = labelSpan ? labelSpan.textContent : "Cek jarak dari sini";
+  elements.checkDistanceButton.disabled = true;
+  if (labelSpan) labelSpan.textContent = "Mendeteksi lokasi…";
+  elements.shareLocationStatus.textContent = "Sedang mendeteksi posisimu saat ini…";
+  elements.shareLocationStatus.hidden = false;
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const { latitude, longitude } = position.coords;
+      const distance = calculateDistanceKm(
+        latitude,
+        longitude,
+        HASA_COORDS.latitude,
+        HASA_COORDS.longitude,
+      );
+      const formattedDistance = formatDistance(distance);
+      const directionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${latitude},${longitude}&destination=${HASA_COORDS.latitude},${HASA_COORDS.longitude}&travelmode=driving`;
+
+      if (elements.navigateNowLink) elements.navigateNowLink.href = directionsUrl;
+      if (elements.mascotNavigateLink) elements.mascotNavigateLink.href = directionsUrl;
+
+      if (locationMapInstance && typeof L !== "undefined") {
+        if (userLocationMarker) locationMapInstance.removeLayer(userLocationMarker);
+        if (userRouteLine) locationMapInstance.removeLayer(userRouteLine);
+
+        userLocationMarker = L.marker([latitude, longitude], {
+          title: "Lokasi kamu",
+          icon: L.divIcon({
+            className: "user-location-marker",
+            html: '<span class="user-location-dot" aria-label="Lokasi kamu"></span>',
+            iconSize: [16, 16],
+            iconAnchor: [8, 8],
+          }),
+        })
+          .addTo(locationMapInstance)
+          .bindTooltip("Lokasi kamu", {
+            permanent: true,
+            direction: "top",
+            offset: [0, -10],
+            className: "location-marker-label",
+          });
+
+        userRouteLine = L.polyline(
+          [[latitude, longitude], [HASA_COORDS.latitude, HASA_COORDS.longitude]],
+          { color: "#c26a46", weight: 3, dashArray: "6 8", opacity: 0.85 },
+        ).addTo(locationMapInstance);
+
+        locationMapInstance.fitBounds(
+          L.latLngBounds([
+            [latitude, longitude],
+            [HASA_COORDS.latitude, HASA_COORDS.longitude],
+          ]),
+          { padding: [36, 36], maxZoom: 16 },
+        );
+      }
+
+      elements.shareLocationStatus.textContent = `Jarak dari posisimu ke Penginapan Hasa sekitar ${formattedDistance}. Klik "Menuju lokasi sekarang" untuk mulai navigasi rute.`;
+      elements.shareLocationStatus.hidden = false;
+      notifyMascot(`Jarakmu ke Penginapan Hasa sekitar ${formattedDistance}! Klik "Menuju lokasi sekarang" buat langsung ikuti rute ya~`, { open: true, excited: true });
+      if (labelSpan) labelSpan.textContent = defaultLabel;
+      elements.checkDistanceButton.disabled = false;
+    },
+    (error) => {
+      const denied = error && error.code === error.PERMISSION_DENIED;
+      elements.shareLocationStatus.textContent = denied
+        ? "Izin lokasi belum diaktifkan. Kamu tetap bisa langsung klik \"Menuju lokasi sekarang\" untuk membuka rute di Google Maps."
+        : "Lokasi saat ini belum dapat dideteksi. Langsung klik \"Menuju lokasi sekarang\" untuk membuka rute di Google Maps.";
+      elements.shareLocationStatus.hidden = false;
+      if (labelSpan) labelSpan.textContent = defaultLabel;
+      elements.checkDistanceButton.disabled = false;
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+  );
+}
+
+if (elements.checkDistanceButton) {
+  elements.checkDistanceButton.addEventListener("click", checkDistanceFromCurrentLocation);
+}
 elements.shareLocationButton.addEventListener("click", shareLocation);
 renderLocationMap();
 
@@ -783,7 +895,7 @@ function initMascotAssistant() {
   if (!mascotElements.widget || !mascotElements.toggle) return;
 
   const greetingTips = [
-    "Hai! Aku Hasa, siap bantu kamu cek kamar & harga di Penginapan Hasa~",
+    "Hai! Aku Haifa, siap bantu kamu cek kamar & harga di Penginapan Hasa~",
     "Pilih tanggal check-in dan check-out di atas untuk lihat estimasi harga langsung ya!",
     "Mau lihat foto kamar tidur, tampak depan, dan kamar mandi? Bisa geser-geser di Galeri lho!",
     "Penginapan Hasa dekat Singkawang Grand Mall dan punya area parkir luas~",
