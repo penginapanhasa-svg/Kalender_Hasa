@@ -9,7 +9,7 @@
       content="Cek ketersediaan kamar Penginapan Hasa di Singkawang, lihat estimasi harga, dan konfirmasi pemesanan melalui WhatsApp."
     />
     <title>Cari Kamar — Penginapan Hasa</title>
-    <link rel="stylesheet" href="./styles.css?v=21" />
+    <link rel="stylesheet" href="./styles.css?v=22" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -22,7 +22,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=20" defer></script>
+    <script src="./app.js?v=21" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -183,7 +183,13 @@
               </div>
             </div>
 
-            <p class="calendar-help">Pilih tanggal untuk mengisi check-in. Check-out otomatis diatur keesokan hari dan bisa diubah di atas.</p>
+            <div class="calendar-meta">
+              <p class="calendar-help">Pilih tanggal untuk mengisi check-in. Check-out otomatis diatur keesokan hari dan bisa diubah di atas.</p>
+              <div class="calendar-legend" aria-label="Keterangan status kamar">
+                <span class="calendar-legend-item is-available"><span class="day-badge-dot" aria-hidden="true"></span>Tersedia</span>
+                <span class="calendar-legend-item is-full"><span class="day-badge-dot" aria-hidden="true"></span>Penuh</span>
+              </div>
+            </div>
             <div class="weekday-row" aria-hidden="true">
               <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
             </div>

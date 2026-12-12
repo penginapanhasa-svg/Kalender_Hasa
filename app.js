@@ -55,12 +55,6 @@ function dateKey(date) {
   return `${year}-${month}-${day}`;
 }
 
-function getLevel(rate) {
-  if (rate >= 70) return "high";
-  if (rate >= 40) return "medium";
-  return "low";
-}
-
 function getRecordMap() {
   return new Map(records.map((record) => [record.date, record]));
 }
@@ -317,21 +311,23 @@ function renderCalendar() {
     }
 
     const record = dataByDate.get(key);
+    const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
+    const isAvailable = Boolean(record) && availableRooms > 0;
     const classes = ["calendar-day"];
     if (key === selectedDateKey) classes.push("selected");
     if (key === todayKey) classes.push("today");
-    if (!record) classes.push("no-data");
-    if (record) classes.push(`level-${getLevel(record.totalOccupancy)}`);
+    if (!record) {
+      classes.push("no-data");
+    } else {
+      classes.push(isAvailable ? "status-available" : "status-full");
+    }
 
-    const availableRooms = record ? record.totalCapacity - record.totalOccupied : 0;
-    const availabilityLabel = availableRooms === 0
-      ? "Penuh"
-      : `${availableRooms} kamar`;
+    const availabilityLabel = isAvailable ? "Tersedia" : "Penuh";
     const summary = record
-      ? `<span class="day-summary"><span class="day-occupancy">${availabilityLabel}</span><span class="day-bar"><i style="width:${Math.max(0, Math.min(100, record.totalOccupancy))}%"></i></span></span>`
-      : '<span class="day-summary"><span class="day-occupancy">Tidak ada data</span></span>';
+      ? `<span class="day-summary"><span class="day-badge"><span class="day-badge-dot" aria-hidden="true"></span><span class="day-badge-text">${availabilityLabel}</span></span></span>`
+      : '<span class="day-summary"><span class="day-badge"><span class="day-badge-text">Tidak ada data</span></span></span>';
     const label = record
-      ? `${fullDateFormatter.format(date)}: ${availableRooms} kamar tersedia`
+      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}`
       : `${fullDateFormatter.format(date)}: tidak ada data`;
 
     cells.push(
