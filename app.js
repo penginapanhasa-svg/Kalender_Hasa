@@ -984,5 +984,61 @@ function initMascotAssistant() {
 
 initMascotAssistant();
 
+function initWelcomeModal() {
+  const modal = document.querySelector("#welcome-modal");
+  const avatarContainer = document.querySelector("#welcome-modal-avatar");
+  const okButton = document.querySelector("#welcome-modal-ok");
+  if (!modal) return;
+
+  const STORAGE_KEY = "hasa_haifa_intro_seen";
+  let alreadySeen = false;
+  try {
+    alreadySeen = window.sessionStorage.getItem(STORAGE_KEY) === "1";
+  } catch {
+    alreadySeen = false;
+  }
+  if (alreadySeen) return;
+
+  const sourceSvg = document.querySelector("#mascot-toggle .mascot-svg");
+  if (avatarContainer && sourceSvg) {
+    const clone = sourceSvg.cloneNode(true);
+    clone.querySelectorAll("[id]").forEach((node) => {
+      const oldId = node.getAttribute("id");
+      const newId = `welcome_${oldId}`;
+      node.setAttribute("id", newId);
+      clone.querySelectorAll(`[fill="url(#${oldId})"]`).forEach((ref) => {
+        ref.setAttribute("fill", `url(#${newId})`);
+      });
+    });
+    avatarContainer.appendChild(clone);
+  }
+
+  function closeWelcomeModal() {
+    modal.hidden = true;
+    document.body.style.overflow = "";
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, "1");
+    } catch {
+      // Abaikan jika sessionStorage tidak tersedia
+    }
+  }
+
+  modal.querySelectorAll("[data-welcome-close]").forEach((el) => {
+    el.addEventListener("click", closeWelcomeModal);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !modal.hidden) {
+      closeWelcomeModal();
+    }
+  });
+
+  modal.hidden = false;
+  document.body.style.overflow = "hidden";
+  if (okButton) okButton.focus();
+}
+
+initWelcomeModal();
+
 loadData();
 startAutoRefresh();
