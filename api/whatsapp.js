@@ -503,6 +503,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
     "7. Jika tamu mengirim format pemesanan dari website (atau sudah menentukan tanggal, jumlah kamar, dan setuju dengan harga), SELALU verifikasi ulang dengan tool `cek_kamar_dan_harga` (jangan langsung percaya angka dari chat tamu). Jika hasilnya *Tersedia*, sampaikan konfirmasi tanggal lengkap, jumlah kamar, dan total harga resmi, lalu informasikan bahwa *pembayaran langsung lunas (full payment)* dan untuk pembayaran serta verifikasi manual silakan langsung hubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758). Sertakan juga info tambahan non-rekening dari tab `Info_Bot` jika relevan.",
     "8. Setelah mencatat pesanan pending atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa kamar belum terkunci sebelum pembayaran diverifikasi dan dikonfirmasi langsung oleh Bang Arief.",
     "9. Jika tamu meminta dikirimkan foto kamar atau ingin melihat kondisi penginapan, SELALU panggil tool `kirim_foto_kamar` (pilih 'semua' jika tamu meminta foto umum, atau kategori spesifik jika hanya minta kamar tidur/depan/kamar mandi). Setelah memanggil tool, jelaskan juga secara singkat dan ramah isi foto beserta fasilitasnya (kamar ber-AC, tempat tidur nyaman, kamar mandi dalam bersih, teras dan parkir luas, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall). Jika pengiriman lampiran foto gagal (mis. batas paket gateway), sampaikan penjelasannya sambil sertakan link galeri https://kalenderhasa.vercel.app/#galeri.",
+    "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     extraLines,
     adminLines,
   ].join("\n");
@@ -528,7 +529,7 @@ async function callGemini(contents, systemInstruction, tools) {
         maxOutputTokens: 650,
       },
     }),
-    signal: AbortSignal.timeout(18000),
+    signal: AbortSignal.timeout(10000),
   });
 
   if (!response.ok) {
@@ -718,14 +719,16 @@ async function executeToolCall(call, context) {
   return { ok: false, error: `Tool tidak dikenal: ${call.name}` };
 }
 
+const SLOW_OR_ERROR_GUEST_REPLY = [
+  "Halo, saya *Haifa*, robot asisten Penginapan Hasa.",
+  "Mohon maaf, sistem sedang agak lambat atau pertanyaan ini perlu bantuan langsung dari admin.",
+  "Supaya lebih cepat dibantu, silakan langsung hubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) ya.",
+  "",
+  "Kamu juga bisa cek ketersediaan kamar & foto di https://kalenderhasa.vercel.app/ — terima kasih!",
+].join("\n");
+
 async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin = false) {
-  const fallbackReply = [
-    "Halo! Saya *Haifa* dari *Penginapan Hasa Singkawang*.",
-    "Untuk cek ketersediaan kamar, foto ruangan, dan estimasi harga langsung, silakan buka:",
-    "https://kalenderhasa.vercel.app/",
-    "",
-    "Atau kirim tanggal *check-in*, *check-out*, dan *jumlah kamar* di sini ya, nanti segera dibantu admin.",
-  ].join("\n");
+  const fallbackReply = SLOW_OR_ERROR_GUEST_REPLY;
 
   if (!process.env.GEMINI_API_KEY) {
     return { replyText: fallbackReply, dealInfo: null };
@@ -1050,6 +1053,9 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, ignored: true, reason: "sender_busy" });
   }
 
+  const adminPhone = getAdminPhone();
+  const isAdminSender = Boolean(adminPhone && senderPhone === adminPhone);
+
   try {
     const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
     const existingHistory = await loadChatHistory(historyKey);
@@ -1058,10 +1064,7 @@ module.exports = async function handler(request, response) {
       return response.status(200).json({ ok: true, ignored: true, reason: "self_echo" });
     }
 
-    const adminPhone = getAdminPhone();
-    const isAdmin = Boolean(adminPhone && senderPhone === adminPhone);
-
-    if (isAdmin) {
+    if (isAdminSender) {
       const quickLockReply = await tryQuickAdminLock(incomingText, payload);
       if (quickLockReply) {
         await sendFonnteMessage(senderPhone, quickLockReply);
@@ -1069,12 +1072,19 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, isAdmin);
+    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, isAdminSender);
     await sendFonnteMessage(senderPhone, replyText);
     await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText, dealInfo });
     return response.status(200).json({ ok: true, replied: true });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
+    if (!isAdminSender) {
+      try {
+        await sendFonnteMessage(senderPhone, SLOW_OR_ERROR_GUEST_REPLY);
+      } catch (fallbackSendError) {
+        console.error("Gagal mengirim pesan fallback ke tamu:", fallbackSendError.message);
+      }
+    }
     await notifyAdminAboutChat({
       senderPhone,
       senderName,
