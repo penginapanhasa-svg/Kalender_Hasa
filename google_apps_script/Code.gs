@@ -165,6 +165,38 @@ function markMatchingPendingConfirmed(spreadsheet, guestName, checkInIso) {
   }
 }
 
+function generateNextBookingId(sheet, idCol, offsetIndex) {
+  const lastRow = sheet.getLastRow();
+  let lastId = "";
+  if (lastRow >= 2) {
+    const colValues = sheet.getRange(2, idCol + 1, lastRow - 1, 1).getValues();
+    for (let index = colValues.length - 1; index >= 0; index -= 1) {
+      const candidate = String(colValues[index][0] || "").trim();
+      if (candidate) {
+        lastId = candidate;
+        break;
+      }
+    }
+  }
+
+  if (/^\d+$/.test(lastId)) {
+    const nextNum = Number(lastId) + 1 + offsetIndex;
+    return lastId.length > 1 && lastId.charAt(0) === "0"
+      ? String(nextNum).padStart(lastId.length, "0")
+      : nextNum;
+  }
+
+  const prefixMatch = /^([A-Za-z_-]+)(\d+)$/.exec(lastId);
+  if (prefixMatch) {
+    const prefix = prefixMatch[1];
+    const digits = prefixMatch[2];
+    const nextNum = Number(digits) + 1 + offsetIndex;
+    return `${prefix}${String(nextNum).padStart(digits.length, "0")}`;
+  }
+
+  return Utilities.getUuid().replace(/-/g, "").slice(0, 8);
+}
+
 function lockRoomsInBookingSheet(spreadsheet, payload) {
   const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
   if (!sheet) {
@@ -193,6 +225,8 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     return -1;
   };
 
+  const idCol = findCol(["id", "id_booking", "booking_id"]);
+  const bookingDateCol = findCol(["tanggal_booking", "tgl_booking", "tanggal booking"]);
   const kamarCol = findCol(["kamar"]);
   const labelCol = findCol(["label_kalender", "label_kalendar"]);
   const checkInCol = findCol(["check_in"]);
@@ -205,13 +239,26 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     return { ok: false, error: "Kolom Check_in atau Check_out tidak ditemukan pada tab Booking." };
   }
 
+  const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
+  const bookingDate = parseIsoDateToLocalDate(todayIso) || new Date();
+  const existingBookingDateFormat = bookingDateCol !== -1 && sheet.getLastRow() >= 2
+    ? sheet.getRange(sheet.getLastRow(), bookingDateCol + 1).getNumberFormat() || "dd/mm/yyyy"
+    : "dd/mm/yyyy";
+
   const insertedRows = [];
   const lockedRooms = [];
+  const generatedIds = [];
   for (let i = 0; i < rooms.length; i += 1) {
     const roomName = String(rooms[i] || "").trim();
     if (ROOM_NAMES.indexOf(roomName) === -1) continue;
 
     const rowData = new Array(lastCol).fill("");
+    if (idCol !== -1) {
+      const nextId = generateNextBookingId(sheet, idCol, 0);
+      rowData[idCol] = nextId;
+      generatedIds.push(nextId);
+    }
+    if (bookingDateCol !== -1) rowData[bookingDateCol] = bookingDate;
     if (kamarCol !== -1) rowData[kamarCol] = NUMBER_BY_ROOM[roomName] || "";
     if (labelCol !== -1) rowData[labelCol] = roomName;
     rowData[checkInCol] = checkInDate;
@@ -222,6 +269,9 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
 
     const targetRow = sheet.getLastRow() + 1;
     sheet.getRange(targetRow, 1, 1, lastCol).setValues([rowData]);
+    if (bookingDateCol !== -1) {
+      sheet.getRange(targetRow, bookingDateCol + 1).setNumberFormat(existingBookingDateFormat);
+    }
     sheet.getRange(targetRow, checkInCol + 1).setNumberFormat("dd/mm/yyyy");
     sheet.getRange(targetRow, checkOutCol + 1).setNumberFormat("dd/mm/yyyy");
     insertedRows.push(targetRow);
@@ -233,6 +283,7 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
   return {
     ok: true,
     locked_rooms: lockedRooms,
+    ids: generatedIds,
     rows: insertedRows,
   };
 }
