@@ -422,17 +422,15 @@ function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
     }
   }
 
-  const rowData = new Array(lastCol).fill("");
   const guestIdValue = cleanName || cleanPhone;
-  if (idCol !== -1) rowData[idCol] = guestIdValue;
-  if (nameCol !== -1 && cleanName) rowData[nameCol] = cleanName;
-  if (phoneCol !== -1 && cleanPhone) rowData[phoneCol] = cleanPhone;
-
   const targetRow = lastPopulatedRow + 1;
-  if (phoneCol !== -1) {
-    sheet.getRange(targetRow, phoneCol + 1).setNumberFormat("@");
+  if (idCol !== -1) sheet.getRange(targetRow, idCol + 1).setValue(guestIdValue);
+  if (nameCol !== -1 && cleanName) sheet.getRange(targetRow, nameCol + 1).setValue(cleanName);
+  if (phoneCol !== -1 && cleanPhone) {
+    const phoneCell = sheet.getRange(targetRow, phoneCol + 1);
+    phoneCell.setNumberFormat("@");
+    phoneCell.setValue(cleanPhone);
   }
-  sheet.getRange(targetRow, 1, 1, lastCol).setValues([rowData]);
 
   return {
     created: true,
@@ -503,32 +501,36 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     const roomName = String(rooms[i] || "").trim();
     if (ROOM_NAMES.indexOf(roomName) === -1) continue;
 
-    const rowData = new Array(lastCol).fill("");
+    const targetRow = findLastPopulatedRow(sheet, [idCol, checkInCol, labelCol]) + 1;
     if (idCol !== -1) {
       const nextId = generateNextBookingId(sheet, idCol, 0);
-      rowData[idCol] = nextId;
+      sheet.getRange(targetRow, idCol + 1).setValue(nextId);
       generatedIds.push(nextId);
     }
-    if (idTamuCol !== -1 && tamuResult && tamuResult.id) rowData[idTamuCol] = tamuResult.id;
-    if (bookingDateCol !== -1) rowData[bookingDateCol] = bookingDate;
-    if (kamarCol !== -1) rowData[kamarCol] = NUMBER_BY_ROOM[roomName] || "";
-    if (labelCol !== -1) rowData[labelCol] = roomName;
-    rowData[checkInCol] = checkInDate;
-    rowData[checkOutCol] = checkOutDate;
-    if (namaCol !== -1 && payload.nama) rowData[namaCol] = String(payload.nama).trim();
-    if (hpCol !== -1 && payload.no_wa) rowData[hpCol] = String(payload.no_wa).trim();
-    if (noteCol !== -1 && payload.catatan) rowData[noteCol] = String(payload.catatan).trim();
-
-    const targetRow = findLastPopulatedRow(sheet, [idCol, checkInCol, labelCol]) + 1;
-    if (hpCol !== -1) {
-      sheet.getRange(targetRow, hpCol + 1).setNumberFormat("@");
+    if (idTamuCol !== -1 && tamuResult && tamuResult.id) {
+      sheet.getRange(targetRow, idTamuCol + 1).setValue(tamuResult.id);
     }
-    sheet.getRange(targetRow, 1, 1, lastCol).setValues([rowData]);
     if (bookingDateCol !== -1) {
-      sheet.getRange(targetRow, bookingDateCol + 1).setNumberFormat(existingBookingDateFormat);
+      const bookingDateCell = sheet.getRange(targetRow, bookingDateCol + 1);
+      bookingDateCell.setValue(bookingDate);
+      bookingDateCell.setNumberFormat(existingBookingDateFormat);
     }
-    sheet.getRange(targetRow, checkInCol + 1).setNumberFormat("dd/mm/yyyy");
-    sheet.getRange(targetRow, checkOutCol + 1).setNumberFormat("dd/mm/yyyy");
+    if (kamarCol !== -1) sheet.getRange(targetRow, kamarCol + 1).setValue(NUMBER_BY_ROOM[roomName] || "");
+    if (labelCol !== -1) sheet.getRange(targetRow, labelCol + 1).setValue(roomName);
+    const checkInCell = sheet.getRange(targetRow, checkInCol + 1);
+    checkInCell.setValue(checkInDate);
+    checkInCell.setNumberFormat("dd/mm/yyyy");
+    const checkOutCell = sheet.getRange(targetRow, checkOutCol + 1);
+    checkOutCell.setValue(checkOutDate);
+    checkOutCell.setNumberFormat("dd/mm/yyyy");
+    if (namaCol !== -1 && payload.nama) sheet.getRange(targetRow, namaCol + 1).setValue(String(payload.nama).trim());
+    if (hpCol !== -1 && payload.no_wa) {
+      const hpCell = sheet.getRange(targetRow, hpCol + 1);
+      hpCell.setNumberFormat("@");
+      hpCell.setValue(String(payload.no_wa).trim());
+    }
+    if (noteCol !== -1 && payload.catatan) sheet.getRange(targetRow, noteCol + 1).setValue(String(payload.catatan).trim());
+
     insertedRows.push(targetRow);
     lockedRooms.push(roomName);
   }
