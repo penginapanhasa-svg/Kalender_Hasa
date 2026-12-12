@@ -185,11 +185,14 @@ function buildSystemInstruction(todayKey, extraInfo) {
 async function callGemini(contents, systemInstruction) {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
@@ -436,15 +439,16 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, ignored: true });
   }
 
-  const incomingText = String(payload.message || payload.pesan || "").trim().slice(0, 1200);
+  const incomingText = String(payload.message || payload.pesan || payload.text || "").trim().slice(0, 1200);
   if (!incomingText) {
     return response.status(200).json({ ok: true, ignored: true, reason: "empty_message" });
   }
 
   const senderPhone = normalizePhone(rawSender);
+  const devicePhone = normalizePhone(payload.device);
   const senderName = String(payload.name || payload.pushname || "").trim();
-  if (!senderPhone) {
-    return response.status(200).json({ ok: true, ignored: true, reason: "invalid_sender" });
+  if (!senderPhone || (devicePhone && senderPhone === devicePhone)) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "invalid_or_self_sender" });
   }
 
   try {
