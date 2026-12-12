@@ -42,6 +42,7 @@ const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
 const DEDUP_TTL_SECONDS = 180;
 const SENDER_LOCK_TTL_SECONDS = 15;
+const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
 
@@ -407,7 +408,7 @@ async function executeToolCall(call, context) {
     if (!guestName) {
       return { ok: false, saved: false, error: "Nama tamu diperlukan sebelum mencatat pesanan." };
     }
-    return savePendingBookingToSheet({
+    const saved = await savePendingBookingToSheet({
       nama: guestName,
       no_wa: context.senderPhone,
       check_in: check.check_in,
@@ -421,6 +422,15 @@ async function executeToolCall(call, context) {
       catatan: String(args.catatan || "").trim(),
       status: "Menunggu Konfirmasi",
     });
+    return {
+      ...saved,
+      nama: guestName,
+      check_in_label: check.check_in_label,
+      check_out_label: check.check_out_label,
+      room_count: check.room_count,
+      nights: check.nights,
+      total_formatted: check.total_formatted,
+    };
   }
 
   if (call.name === "kirim_foto_kamar") {
@@ -523,7 +533,7 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
   ].join("\n");
 
   if (!process.env.GEMINI_API_KEY) {
-    return fallbackReply;
+    return { replyText: fallbackReply, dealInfo: null };
   }
 
   const todayKey = getSingkawangTodayKey();
@@ -548,6 +558,9 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
   ];
 
   let finalText = "";
+  let dealInfo = null;
+  const looksLikeDealMessage = /\b(memesan|pesan kamar|booking|book|deal|fix|jadi pesan|siap bayar|mau bayar|transfer|lunas|konfirmasi pemesanan)\b/i.test(userMessage);
+
   for (let round = 0; round < 3; round += 1) {
     const result = await callGemini(contents, systemInstruction, activeTools);
     const candidate = result && result.candidates && result.candidates[0];
@@ -573,6 +586,35 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
         console.error(`Gagal menjalankan tool ${call.name}:`, error);
         toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
       }
+
+      if (call.name === "catat_pesanan_pending" && toolOutput && toolOutput.saved) {
+        dealInfo = {
+          kind: "pending_saved",
+          nama: toolOutput.nama || senderName || "",
+          checkInLabel: toolOutput.check_in_label || "",
+          checkOutLabel: toolOutput.check_out_label || "",
+          roomCount: toolOutput.room_count || 1,
+          nights: toolOutput.nights || 1,
+          totalFormatted: toolOutput.total_formatted || "",
+        };
+      } else if (
+        !dealInfo
+        && call.name === "cek_kamar_dan_harga"
+        && looksLikeDealMessage
+        && toolOutput
+        && toolOutput.status === "available"
+      ) {
+        dealInfo = {
+          kind: "booking_intent",
+          nama: senderName || "",
+          checkInLabel: toolOutput.check_in_label || "",
+          checkOutLabel: toolOutput.check_out_label || "",
+          roomCount: toolOutput.room_count || 1,
+          nights: toolOutput.nights || 1,
+          totalFormatted: toolOutput.total_formatted || "",
+        };
+      }
+
       responseParts.push({
         functionResponse: {
           name: call.name,
@@ -589,7 +631,7 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
     { role: "user", text: userMessage },
     { role: "model", text: reply },
   ]);
-  return reply;
+  return { replyText: reply, dealInfo };
 }
 
 async function sendFonnteMessage(target, message) {
@@ -653,27 +695,56 @@ function truncateForNotice(text, maxLength = 260) {
   return clean.length > maxLength ? `${clean.slice(0, maxLength - 1)}…` : clean;
 }
 
-async function notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText = "", errorMessage = "" }) {
+async function notifyAdminAboutChat({
+  senderPhone,
+  senderName,
+  incomingText,
+  replyText = "",
+  dealInfo = null,
+  errorMessage = "",
+}) {
   const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
   if (!adminPhone || senderPhone === adminPhone) return;
 
   const guestLabel = senderName ? `${senderName} (${senderPhone})` : senderPhone;
-  const lines = errorMessage
-    ? [
+  let lines;
+
+  if (errorMessage) {
+    lines = [
       "*[ALERT Haifa · ERROR]*",
       "Ada chat masuk namun gagal diproses otomatis:",
       `• Tamu: ${guestLabel}`,
       `• Pesan: "${truncateForNotice(incomingText, 240)}"`,
       `• Error: ${truncateForNotice(errorMessage, 220)}`,
       `• Balas manual: https://wa.me/${senderPhone}`,
-    ]
-    : [
-      "*[Laporan Haifa]* Ada proses chat masuk:",
+    ];
+  } else if (dealInfo) {
+    const header = dealInfo.kind === "pending_saved"
+      ? "*[DEAL · PESANAN TERCATAT DI PENDING_BOOKING]*"
+      : "*[DEAL · TAMU SIAP PESAN / KONFIRMASI]*";
+    lines = [
+      header,
+      `• Tamu: ${dealInfo.nama ? `${dealInfo.nama} (${senderPhone})` : guestLabel}`,
+      `• Check-in: ${dealInfo.checkInLabel}`,
+      `• Check-out: ${dealInfo.checkOutLabel}`,
+      `• Pesanan: ${dealInfo.roomCount} kamar · ${dealInfo.nights} malam`,
+      `• Estimasi total: ${dealInfo.totalFormatted}`,
+      `• Hubungi tamu: https://wa.me/${senderPhone}`,
+    ];
+  } else {
+    const cooldownKey = `penginapan-hasa:wa-admin-notified:${senderPhone}`;
+    const shouldNotify = await acquireAtomicLock(cooldownKey, ADMIN_NOTIFY_COOLDOWN_SECONDS);
+    if (!shouldNotify) return;
+
+    lines = [
+      "*[Laporan Haifa]* Ada tamu mulai chat:",
       `• Tamu: ${guestLabel}`,
-      `• Pesan: "${truncateForNotice(incomingText, 220)}"`,
-      `• Balasan Haifa: "${truncateForNotice(replyText, 260)}"`,
+      `• Pesan awal: "${truncateForNotice(incomingText, 220)}"`,
+      `• Balasan Haifa: "${truncateForNotice(replyText, 220)}"`,
+      "_(Notifikasi chat lanjutan tamu ini diredam 2 jam, kecuali sudah deal atau terjadi error)_",
       `• Link WA tamu: https://wa.me/${senderPhone}`,
     ];
+  }
 
   try {
     await sendFonnteMessage(adminPhone, lines.join("\n"));
@@ -783,9 +854,9 @@ module.exports = async function handler(request, response) {
 
     const adminPhone = getAdminPhone();
     const isAdmin = Boolean(adminPhone && senderPhone === adminPhone);
-    const replyText = await generateHaifaReply(incomingText, senderPhone, senderName, isAdmin);
+    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, isAdmin);
     await sendFonnteMessage(senderPhone, replyText);
-    await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText });
+    await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText, dealInfo });
     return response.status(200).json({ ok: true, replied: true });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
