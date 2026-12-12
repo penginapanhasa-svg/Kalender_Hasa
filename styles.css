@@ -796,7 +796,26 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 4px;
   min-height: 26px;
+}
+
+.checkout-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid #e7c686;
+  border-radius: 6px;
+  background: #fef4dd;
+  color: #8b5a14;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .day-number {
@@ -1408,8 +1427,9 @@ h1 {
   .weekday-row { padding: 9px 0; font-size: 10px; }
   .calendar-grid { grid-auto-rows: minmax(66px, 1fr); }
   .calendar-day { align-items: center; gap: 5px; padding: 7px 2px; }
-  .day-header { justify-content: center; width: 100%; min-height: 22px; }
-  .day-number { width: 22px; height: 22px; margin: 0 auto; font-size: 11px; }
+  .day-header { justify-content: center; gap: 3px; width: 100%; min-height: 22px; }
+  .day-number { width: 20px; height: 20px; margin: 0; font-size: 10.5px; }
+  .checkout-code { min-width: 15px; height: 15px; padding: 0 3px; border-radius: 4px; font-size: 8.5px; }
   .day-summary { justify-content: center; width: 100%; }
   .day-badge { justify-content: center; gap: 0; padding: 2.5px 4px; font-size: 8px; }
   .day-badge-dot { display: none; }

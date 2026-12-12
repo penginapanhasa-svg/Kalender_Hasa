@@ -359,15 +359,29 @@ function renderCalendar() {
     }
 
     const availabilityLabel = isAvailable ? "Tersedia" : "Penuh";
+    const checkoutRooms = record
+      ? Object.entries(record.roomsToClean)
+        .filter(([, isCheckout]) => isCheckout)
+        .map(([room]) => room)
+      : [];
+    const checkoutCodes = checkoutRooms
+      .map((room) => (room === "Almaheera" ? "A" : room === "Deenaya" ? "D" : ""))
+      .filter(Boolean);
+    const checkoutTitle = checkoutRooms.length > 0
+      ? `Check-out: ${checkoutRooms.join(" & ")}`
+      : "";
+    const checkoutBadge = checkoutCodes.length > 0
+      ? `<span class="checkout-code" title="${checkoutTitle}">${checkoutCodes.join("·")}</span>`
+      : "";
     const summary = record
       ? `<span class="day-summary"><span class="day-badge"><span class="day-badge-dot" aria-hidden="true"></span><span class="day-badge-text">${availabilityLabel}</span></span></span>`
       : '<span class="day-summary"><span class="day-badge"><span class="day-badge-text">Tidak ada data</span></span></span>';
     const label = record
-      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}`
+      ? `${fullDateFormatter.format(date)}: ${availabilityLabel}${checkoutTitle ? `, ${checkoutTitle}` : ""}`
       : `${fullDateFormatter.format(date)}: tidak ada data`;
 
     cells.push(
-      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span></span>${summary}</button>`,
+      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span>${checkoutBadge}</span>${summary}</button>`,
     );
   }
 
