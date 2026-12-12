@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const {
   getSingkawangTodayKey,
   formatBookingDate,
@@ -10,7 +11,10 @@ const {
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
+const DEDUP_TTL_SECONDS = 180;
+const SENDER_LOCK_TTL_SECONDS = 15;
 const FALLBACK_MEMORY = new Map();
+const FALLBACK_DEDUP = new Map();
 
 const TOOL_DECLARATIONS = [
   {
@@ -139,6 +143,41 @@ async function saveChatHistory(senderKey, history) {
   } catch (error) {
     console.error("Gagal menyimpan riwayat chat Redis:", error.message);
   }
+}
+
+async function acquireAtomicLock(key, ttlSeconds) {
+  const now = Date.now();
+  const localExpiry = FALLBACK_DEDUP.get(key);
+  if (localExpiry && localExpiry > now) {
+    return false;
+  }
+  FALLBACK_DEDUP.set(key, now + ttlSeconds * 1000);
+
+  const redis = getRedisConfig();
+  if (!redis) return true;
+  try {
+    const response = await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", key, "1", "EX", ttlSeconds, "NX"],
+      ]),
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!response.ok) return true;
+    const results = await response.json();
+    return Boolean(results && results[0] && results[0].result === "OK");
+  } catch (error) {
+    console.error("Gagal memeriksa lock Redis:", error.message);
+    return true;
+  }
+}
+
+function hashText(value) {
+  return crypto.createHash("sha256").update(String(value || "")).digest("hex").slice(0, 24);
 }
 
 function buildSystemInstruction(todayKey, extraInfo) {
@@ -435,7 +474,8 @@ module.exports = async function handler(request, response) {
     || Boolean(payload.member)
     || rawSender.endsWith("@g.us");
 
-  if (!rawSender || isGroup || rawSender === "status@broadcast" || payload.fromMe) {
+  const isFromMe = payload.fromMe === true || payload.fromMe === "true";
+  if (!rawSender || isGroup || rawSender === "status@broadcast" || isFromMe) {
     return response.status(200).json({ ok: true, ignored: true });
   }
 
@@ -451,12 +491,35 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, ignored: true, reason: "invalid_or_self_sender" });
   }
 
+  const messageId = String(payload.id || payload.message_id || payload.msgid || "").trim();
+  const dedupFingerprint = messageId
+    ? `id:${messageId}`
+    : `msg:${senderPhone}:${hashText(incomingText.toLowerCase())}`;
+  const dedupKey = `penginapan-hasa:wa-dedup:${dedupFingerprint}`;
+  const isFreshMessage = await acquireAtomicLock(dedupKey, DEDUP_TTL_SECONDS);
+  if (!isFreshMessage) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "duplicate_message" });
+  }
+
+  const senderLockKey = `penginapan-hasa:wa-lock:${senderPhone}`;
+  const acquiredSenderLock = await acquireAtomicLock(senderLockKey, SENDER_LOCK_TTL_SECONDS);
+  if (!acquiredSenderLock) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "sender_busy" });
+  }
+
   try {
+    const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
+    const existingHistory = await loadChatHistory(historyKey);
+    const lastModelTurn = [...existingHistory].reverse().find((turn) => turn.role === "model");
+    if (lastModelTurn && lastModelTurn.text.trim() === incomingText) {
+      return response.status(200).json({ ok: true, ignored: true, reason: "self_echo" });
+    }
+
     const replyText = await generateHaifaReply(incomingText, senderPhone, senderName);
     await sendFonnteMessage(senderPhone, replyText);
     return response.status(200).json({ ok: true, replied: true });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
-    return response.status(500).json({ ok: false, error: "Gagal memproses pesan WhatsApp." });
+    return response.status(200).json({ ok: false, handled: true });
   }
 };
