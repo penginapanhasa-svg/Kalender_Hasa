@@ -598,5 +598,20 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("online", loadData);
 
+const navLinks = Array.from(document.querySelectorAll(".side-nav .nav-link"));
+navLinks.forEach((link) => {
+  link.addEventListener("click", () => {
+    navLinks.forEach((item) => {
+      const isCurrent = item === link;
+      item.classList.toggle("active", isCurrent);
+      if (isCurrent) {
+        item.setAttribute("aria-current", "page");
+      } else {
+        item.removeAttribute("aria-current");
+      }
+    });
+  });
+});
+
 loadData();
 startAutoRefresh();
