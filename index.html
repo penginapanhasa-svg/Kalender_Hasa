@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=31" />
+    <link rel="stylesheet" href="./styles.css?v=32" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=35" defer></script>
+    <script src="./app.js?v=36" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -478,11 +478,17 @@
           <!-- Soft floating shadow -->
           <ellipse class="mascot-shadow" cx="70" cy="147" rx="34" ry="6" fill="rgba(31, 45, 33, 0.16)" />
 
-          <!-- Floating sparkles -->
+          <!-- Floating sparkles (happy mood) -->
           <g class="mascot-sparkles">
             <path class="mascot-sparkle s1" d="M22 36l2.5 5.5 5.5 2.5-5.5 2.5L22 52l-2.5-5.5L14 44l5.5-2.5Z" fill="#e8a45c" />
             <path class="mascot-sparkle s2" d="M122 26l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2Z" fill="#5e9b65" />
             <circle class="mascot-sparkle s3" cx="126" cy="54" r="2.8" fill="#d97b58" />
+          </g>
+
+          <!-- Cute anime gloom lines (sad mood when rooms are full) -->
+          <g class="mascot-gloom" aria-hidden="true">
+            <path d="M18 32v14M23 36v13M28 33v12" stroke="#7d9ab8" stroke-width="2" opacity="0.72" />
+            <path class="mascot-sweat" d="M119 36c3 5 4 8 4 10a4 4 0 1 1-8 0c0-2 1-5 4-10Z" fill="#8bc9f5" stroke="#5a9bc9" stroke-width="1" />
           </g>
 
           <g class="mascot-float">
@@ -581,6 +587,14 @@
                 </g>
               </g>
 
+              <!-- Cute anime tears (visible when sad) -->
+              <g class="mascot-tears" aria-hidden="true">
+                <ellipse cx="52" cy="73.2" rx="4.2" ry="1.8" fill="#8ad0ff" opacity="0.82" />
+                <ellipse cx="88" cy="73.2" rx="4.2" ry="1.8" fill="#8ad0ff" opacity="0.82" />
+                <path class="mascot-tear-drop" d="M47.5 74.5c1.6 3 2.1 4.6 2.1 5.6a2.1 2.1 0 1 1-4.2 0c0-1 .5-2.6 2.1-5.6Z" fill="#7bc5f7" />
+                <path class="mascot-tear-drop" d="M92.5 74.5c1.6 3 2.1 4.6 2.1 5.6a2.1 2.1 0 1 1-4.2 0c0-1 .5-2.6 2.1-5.6Z" fill="#7bc5f7" />
+              </g>
+
               <!-- Stylish Anime Glasses -->
               <g class="mascot-glasses">
                 <!-- Temples to ears -->
@@ -596,14 +610,25 @@
                 <path d="M77.5 61.5l4-3M79 64l5.5-4.2" stroke="#ffffff" stroke-width="1.3" opacity="0.65" fill="none" />
               </g>
 
-              <!-- Eyebrows -->
-              <path d="M48 53.5c3-2 9-2.2 12.5-.5" stroke="#3a2930" stroke-width="1.6" fill="none" />
-              <path d="M79.5 53c3.5-1.7 9.5-1.5 12.5.5" stroke="#3a2930" stroke-width="1.6" fill="none" />
+              <!-- Eyebrows (happy vs sad) -->
+              <g class="mascot-brows-happy">
+                <path d="M48 53.5c3-2 9-2.2 12.5-.5" stroke="#3a2930" stroke-width="1.6" fill="none" />
+                <path d="M79.5 53c3.5-1.7 9.5-1.5 12.5.5" stroke="#3a2930" stroke-width="1.6" fill="none" />
+              </g>
+              <g class="mascot-brows-sad">
+                <path d="M47 55.8c4-.8 8.8-2.6 13-4.6" stroke="#3a2930" stroke-width="1.8" fill="none" />
+                <path d="M80 51.2c4.2 2 9 3.8 13 4.6" stroke="#3a2930" stroke-width="1.8" fill="none" />
+              </g>
 
-              <!-- Tiny anime nose & happy smile -->
+              <!-- Tiny anime nose & mouth (happy vs sad) -->
               <path d="M69.5 73.5c.6.8.6 1.5 0 2" stroke="#d9a58b" stroke-width="1.3" fill="none" />
-              <path d="M63.5 80.5c2.2 4.8 10.8 4.8 13 0" fill="#e57a72" stroke="#9f4a45" stroke-width="1.3" />
-              <path d="M66 82.5c2.4 1.4 5.6 1.4 8 0" fill="#f7a9a1" stroke="none" />
+              <g class="mascot-mouth-happy">
+                <path d="M63.5 80.5c2.2 4.8 10.8 4.8 13 0" fill="#e57a72" stroke="#9f4a45" stroke-width="1.3" />
+                <path d="M66 82.5c2.4 1.4 5.6 1.4 8 0" fill="#f7a9a1" stroke="none" />
+              </g>
+              <g class="mascot-mouth-sad">
+                <path d="M64 84.5c2.8-3.8 9.2-3.8 12 0" stroke="#9f4a45" stroke-width="1.8" fill="none" />
+              </g>
 
               <!-- Front hair bangs & glossy anime highlight -->
               <path

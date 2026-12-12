@@ -207,6 +207,7 @@ function renderBookingQuote() {
   const checkOutValue = elements.bookingCheckOut.value;
   if (!checkInValue || !checkOutValue) {
     mascotBookingMessage = "";
+    setMascotMood("happy");
     elements.bookingStatus.textContent = "Masukkan tanggal untuk melihat harga dan ketersediaan.";
     return;
   }
@@ -214,6 +215,7 @@ function renderBookingQuote() {
   const checkInTimestamp = parseDateKey(checkInValue);
   const checkOutTimestamp = parseDateKey(checkOutValue);
   if (checkInTimestamp === null || checkOutTimestamp === null || checkOutTimestamp <= checkInTimestamp) {
+    setMascotMood("happy");
     elements.bookingStatus.textContent = "Tanggal check-out harus setelah tanggal check-in.";
     elements.bookingStatus.classList.add("unavailable");
     return;
@@ -236,7 +238,7 @@ function renderBookingQuote() {
     elements.bookingStatus.textContent = "Masa inap lebih dari 14 malam dihitung bulanan. Harga dan ketersediaan kamar perlu dikonfirmasi melalui WhatsApp.";
     elements.bookingStatus.classList.add("unknown");
     mascotBookingMessage = `Untuk menginap ${nights} malam pakai tarif bulanan ya, langsung klik tombol WhatsApp di atas!`;
-    notifyMascot(mascotBookingMessage, { open: !mascotDismissed });
+    notifyMascot(mascotBookingMessage, { open: !mascotDismissed, mood: "happy" });
     const message = [
       "Halo Penginapan Hasa, saya ingin menanyakan pemesanan bulanan.",
       `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -287,6 +289,7 @@ function renderBookingQuote() {
 
   const availability = getStayAvailability(checkInTimestamp, nights, roomCount);
   if (availability === "unknown") {
+    setMascotMood("happy");
     elements.bookingStatus.textContent = "Data ketersediaan untuk sebagian tanggal belum tersedia. Hubungi kami untuk konfirmasi.";
     elements.bookingStatus.classList.add("unknown");
     const message = [
@@ -303,15 +306,15 @@ function renderBookingQuote() {
   if (availability === "unavailable") {
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
-    mascotBookingMessage = "Yah, tanggal itu sudah penuh nih. Coba cek tanggal lain yang bertanda Tersedia di kalender bawah ya!";
-    notifyMascot(mascotBookingMessage, { open: !mascotDismissed });
+    mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Coba cek tanggal lain yang bertanda Tersedia di kalender bawah ya!";
+    notifyMascot(mascotBookingMessage, { open: !mascotDismissed, mood: "sad" });
     return;
   }
 
   elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
   mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), estimasi ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
-  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true });
+  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true, mood: "happy" });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
     `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -891,9 +894,15 @@ function setMascotOpen(isOpen) {
   mascotElements.toggle.setAttribute("aria-expanded", String(isOpen));
 }
 
-function notifyMascot(text, { open = false, excited = false } = {}) {
+function setMascotMood(mood = "happy") {
+  if (!mascotElements.widget) return;
+  mascotElements.widget.classList.toggle("is-sad", mood === "sad");
+}
+
+function notifyMascot(text, { open = false, excited = false, mood = null } = {}) {
   if (!mascotElements.widget || !mascotElements.message) return;
   mascotElements.message.textContent = text;
+  if (mood) setMascotMood(mood);
   if (open) setMascotOpen(true);
   if (excited) {
     mascotElements.widget.classList.remove("is-excited");

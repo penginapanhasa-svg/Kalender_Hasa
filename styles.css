@@ -1744,6 +1744,78 @@ h1 {
   animation: mascotHappyJump 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Sad Expression (when rooms are full) */
+.mascot-gloom,
+.mascot-tears,
+.mascot-brows-sad,
+.mascot-mouth-sad {
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+
+.mascot-brows-happy,
+.mascot-mouth-happy,
+.mascot-sparkles {
+  transition: opacity .22s ease;
+}
+
+.mascot-widget.is-sad .mascot-bubble {
+  border-color: var(--full-border);
+  background: rgba(255, 252, 251, 0.97);
+}
+
+.mascot-widget.is-sad .mascot-name {
+  color: var(--full-text);
+}
+
+.mascot-widget.is-sad .mascot-online-dot {
+  background: var(--full-dot);
+  box-shadow: 0 0 0 3px rgba(214, 113, 92, 0.22);
+}
+
+.mascot-widget.is-sad .mascot-sparkles,
+.mascot-widget.is-sad .mascot-brows-happy,
+.mascot-widget.is-sad .mascot-mouth-happy {
+  opacity: 0;
+}
+
+.mascot-widget.is-sad .mascot-gloom,
+.mascot-widget.is-sad .mascot-tears,
+.mascot-widget.is-sad .mascot-brows-sad,
+.mascot-widget.is-sad .mascot-mouth-sad {
+  opacity: 1;
+}
+
+.mascot-widget.is-sad .mascot-wave-arm {
+  animation: none;
+  transform: rotate(22deg);
+  transition: transform .3s ease;
+}
+
+.mascot-widget.is-sad .mascot-head {
+  animation: mascotSadSigh 3.8s ease-in-out infinite;
+}
+
+.mascot-widget.is-sad .mascot-ahoge {
+  animation: none;
+  transform: rotate(24deg) translateY(2px);
+}
+
+.mascot-widget.is-sad .mascot-tear-drop,
+.mascot-widget.is-sad .mascot-sweat {
+  animation: mascotTearPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes mascotSadSigh {
+  0%, 100% { transform: translateY(1px) rotate(-3deg); }
+  50% { transform: translateY(3.5px) rotate(-5.5deg); }
+}
+
+@keyframes mascotTearPulse {
+  0%, 100% { transform: translateY(0); opacity: 0.78; }
+  50% { transform: translateY(2.2px); opacity: 1; }
+}
+
 @keyframes mascotFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-6px); }
