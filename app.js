@@ -783,7 +783,7 @@ function initMascotAssistant() {
   if (!mascotElements.widget || !mascotElements.toggle) return;
 
   const greetingTips = [
-    "Hai! Aku Naya, siap bantu kamu cek kamar & harga di Penginapan Hasa~",
+    "Hai! Aku Hasa, siap bantu kamu cek kamar & harga di Penginapan Hasa~",
     "Pilih tanggal check-in dan check-out di atas untuk lihat estimasi harga langsung ya!",
     "Mau lihat foto kamar tidur, tampak depan, dan kamar mandi? Bisa geser-geser di Galeri lho!",
     "Penginapan Hasa dekat Singkawang Grand Mall dan punya area parkir luas~",
