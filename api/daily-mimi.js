@@ -1,0 +1,200 @@
+const {
+  getSingkawangTodayKey,
+  formatBookingDate,
+  fetchDatabaseSnapshot,
+} = require("../lib/hasa_bot");
+
+const DEFAULT_MIMI_PHONE = "6285754898215";
+const DEFAULT_ADMIN_PHONE = "6285787387758";
+const DAILY_LOCK_TTL_SECONDS = 72000;
+
+function normalizePhone(raw) {
+  return String(raw || "").replace(/\D/g, "");
+}
+
+function getRedisConfig() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_KV_REST_API_TOKEN;
+  return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
+}
+
+async function acquireDailyLock(todayKey) {
+  const redis = getRedisConfig();
+  if (!redis) return true;
+  const key = `penginapan-hasa:mimi-daily:${todayKey}`;
+  try {
+    const response = await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", key, "1", "EX", DAILY_LOCK_TTL_SECONDS, "NX"],
+      ]),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) return true;
+    const results = await response.json();
+    return Boolean(results && results[0] && results[0].result === "OK");
+  } catch (error) {
+    console.error("Gagal cek daily lock Kak Mimi di Redis:", error.message);
+    return true;
+  }
+}
+
+async function sendFonnteMessage(target, message) {
+  const token = String(process.env.FONNTE_TOKEN || "").trim();
+  if (!token) {
+    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
+  }
+
+  const body = new URLSearchParams();
+  body.set("target", target);
+  body.set("message", message);
+
+  const response = await fetch("https://api.fonnte.com/send", {
+    method: "POST",
+    headers: {
+      Authorization: token,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: body.toString(),
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
+  }
+  return response.json().catch(() => ({}));
+}
+
+function buildMimiMessage(todayKey, checkoutRooms) {
+  const todayLabel = formatBookingDate(todayKey);
+
+  if (checkoutRooms.length === 0) {
+    return [
+      "Selamat pagi Kak Mimi 🌷",
+      `Informasi untuk hari ini (*${todayLabel}*):`,
+      "Hari ini tidak ada kamar yang check-out ya Kak Mimi. Terima kasih banyak 🙏",
+    ].join("\n");
+  }
+
+  if (checkoutRooms.length === 1) {
+    return [
+      "Selamat pagi Kak Mimi 🌷",
+      `Pengingat untuk hari ini (*${todayLabel}*):`,
+      `Hari ini kamar yang check-out adalah kamar *${checkoutRooms[0]}*.`,
+      "Tolong disiapkan kamarnya ya Kak Mimi. Terima kasih banyak 🙏",
+    ].join("\n");
+  }
+
+  const roomList = `${checkoutRooms[0]} dan ${checkoutRooms[1]}`;
+  return [
+    "Selamat pagi Kak Mimi 🌷",
+    `Pengingat untuk hari ini (*${todayLabel}*):`,
+    `Hari ini kamar yang check-out adalah kedua kamar (*${roomList}*).`,
+    "Tolong disiapkan kedua kamarnya ya Kak Mimi. Terima kasih banyak 🙏",
+  ].join("\n");
+}
+
+function isAuthorizedRequest(request) {
+  const parsedUrl = new URL(request.url || "/", "http://localhost");
+  const querySecret = String(parsedUrl.searchParams.get("secret") || "").trim();
+  const webhookSecret = String(process.env.FONNTE_WEBHOOK_SECRET || "").trim();
+  const cronSecret = String(process.env.CRON_SECRET || "").trim();
+  const authHeader = String(request.headers.authorization || "").trim();
+  const userAgent = String(request.headers["user-agent"] || "").toLowerCase();
+  const isVercelCronHeader = Boolean(request.headers["x-vercel-cron"]) || userAgent.includes("vercel-cron");
+
+  if (webhookSecret && querySecret && querySecret === webhookSecret) return true;
+  if (cronSecret) {
+    return authHeader === `Bearer ${cronSecret}`;
+  }
+  return isVercelCronHeader;
+}
+
+module.exports = async function handler(request, response) {
+  response.setHeader("Cache-Control", "no-store");
+
+  if (request.method !== "GET" && request.method !== "POST") {
+    response.setHeader("Allow", "GET, POST");
+    return response.status(405).json({ ok: false, error: "Metode tidak diizinkan." });
+  }
+
+  if (!isAuthorizedRequest(request)) {
+    return response.status(401).json({ ok: false, error: "Akses tidak diizinkan." });
+  }
+
+  const parsedUrl = new URL(request.url || "/", "http://localhost");
+  const isPreview = parsedUrl.searchParams.get("preview") === "1";
+  const isForced = parsedUrl.searchParams.get("force") === "1";
+
+  const todayKey = getSingkawangTodayKey();
+  const mimiPhone = normalizePhone(process.env.MIMI_PHONE || DEFAULT_MIMI_PHONE);
+  const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_PHONE);
+
+  try {
+    const snapshot = await fetchDatabaseSnapshot();
+    const todayRecord = snapshot.recordMap.get(todayKey);
+    const checkoutRooms = todayRecord && Array.isArray(todayRecord.checkoutRooms)
+      ? todayRecord.checkoutRooms
+      : [];
+    const message = buildMimiMessage(todayKey, checkoutRooms);
+
+    if (isPreview) {
+      return response.status(200).json({
+        ok: true,
+        preview: true,
+        date: todayKey,
+        date_label: formatBookingDate(todayKey),
+        target: mimiPhone,
+        checkout_rooms: checkoutRooms,
+        message,
+      });
+    }
+
+    if (!isForced) {
+      const acquired = await acquireDailyLock(todayKey);
+      if (!acquired) {
+        return response.status(200).json({
+          ok: true,
+          skipped: true,
+          reason: "already_sent_today",
+          date: todayKey,
+        });
+      }
+    }
+
+    await sendFonnteMessage(mimiPhone, message);
+    return response.status(200).json({
+      ok: true,
+      sent: true,
+      date: todayKey,
+      target: mimiPhone,
+      checkout_rooms: checkoutRooms,
+      message,
+    });
+  } catch (error) {
+    console.error("Gagal mengirim pengingat harian ke Kak Mimi:", error);
+    if (adminPhone && !isPreview) {
+      try {
+        await sendFonnteMessage(
+          adminPhone,
+          [
+            "*[ALERT Haifa · Pengingat Kak Mimi Gagal]*",
+            `Tanggal: ${formatBookingDate(todayKey)}`,
+            `Error: ${error && error.message ? error.message : String(error)}`,
+          ].join("\n"),
+        );
+      } catch (notifyError) {
+        console.error("Gagal mengirim alert error Kak Mimi ke admin:", notifyError.message);
+      }
+    }
+    return response.status(500).json({
+      ok: false,
+      error: error && error.message ? error.message : "Gagal mengirim pengingat harian.",
+    });
+  }
+};
