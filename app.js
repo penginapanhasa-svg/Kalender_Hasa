@@ -753,18 +753,41 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("online", loadData);
 
 const navLinks = Array.from(document.querySelectorAll(".side-nav .nav-link"));
+
+function setActiveNavByHash(hashValue) {
+  const targetHash = hashValue && hashValue.startsWith("#") ? hashValue : `#${hashValue || "cek-harga"}`;
+  const matching = navLinks.find((item) => item.getAttribute("href") === targetHash);
+  if (!matching) return false;
+  navLinks.forEach((item) => {
+    const isCurrent = item === matching;
+    item.classList.toggle("active", isCurrent);
+    if (isCurrent) {
+      item.setAttribute("aria-current", "page");
+    } else {
+      item.removeAttribute("aria-current");
+    }
+  });
+  return true;
+}
+
 navLinks.forEach((link) => {
   link.addEventListener("click", () => {
-    navLinks.forEach((item) => {
-      const isCurrent = item === link;
-      item.classList.toggle("active", isCurrent);
-      if (isCurrent) {
-        item.setAttribute("aria-current", "page");
-      } else {
-        item.removeAttribute("aria-current");
-      }
-    });
+    setActiveNavByHash(link.getAttribute("href") || "#cek-harga");
   });
+});
+
+function focusSectionFromUrl(behavior = "auto") {
+  const rawHash = (window.location.hash || "").trim();
+  if (!rawHash || rawHash === "#cek-harga") return false;
+  const target = document.querySelector(rawHash);
+  if (!target) return false;
+  setActiveNavByHash(rawHash);
+  target.scrollIntoView({ behavior, block: "start" });
+  return true;
+}
+
+window.addEventListener("hashchange", () => {
+  focusSectionFromUrl("smooth");
 });
 
 function initGalleryCarousel() {
@@ -990,6 +1013,11 @@ function initWelcomeModal() {
   const okButton = document.querySelector("#welcome-modal-ok");
   if (!modal) return;
 
+  const initialHash = (window.location.hash || "").trim();
+  if (initialHash && initialHash !== "#cek-harga" && document.querySelector(initialHash)) {
+    return;
+  }
+
   const STORAGE_KEY = "hasa_haifa_intro_seen";
   let alreadySeen = false;
   try {
@@ -1039,6 +1067,12 @@ function initWelcomeModal() {
 }
 
 initWelcomeModal();
+
+if (focusSectionFromUrl("auto")) {
+  window.addEventListener("load", () => {
+    window.setTimeout(() => focusSectionFromUrl("auto"), 120);
+  });
+}
 
 loadData();
 startAutoRefresh();
