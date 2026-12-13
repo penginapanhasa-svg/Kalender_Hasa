@@ -106,13 +106,19 @@ function buildMimiMessage(todayKey, checkoutRooms) {
 function isAuthorizedRequest(request) {
   const parsedUrl = new URL(request.url || "/", "http://localhost");
   const querySecret = String(parsedUrl.searchParams.get("secret") || "").trim();
-  const webhookSecret = String(process.env.FONNTE_WEBHOOK_SECRET || "").trim();
+  const allowedQuerySecrets = [
+    process.env.FONNTE_WEBHOOK_SECRET,
+    process.env.GSHEET_WEBHOOK_SECRET,
+    process.env.CRON_SECRET,
+  ]
+    .map((value) => String(value || "").trim())
+    .filter(Boolean);
   const cronSecret = String(process.env.CRON_SECRET || "").trim();
   const authHeader = String(request.headers.authorization || "").trim();
   const userAgent = String(request.headers["user-agent"] || "").toLowerCase();
   const isVercelCronHeader = Boolean(request.headers["x-vercel-cron"]) || userAgent.includes("vercel-cron");
 
-  if (webhookSecret && querySecret && querySecret === webhookSecret) return true;
+  if (querySecret && allowedQuerySecrets.includes(querySecret)) return true;
   if (cronSecret) {
     return authHeader === `Bearer ${cronSecret}`;
   }
