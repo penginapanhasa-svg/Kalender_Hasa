@@ -466,7 +466,7 @@ async function tryQuickAdminLock(incomingText, payload) {
   ].join("\n");
 }
 
-function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
+function buildSystemInstruction(todayKey, extraInfo, isAdmin = false, isFirstMessage = false) {
   const extraLines = extraInfo.length > 0
     ? [
       "",
@@ -488,8 +488,17 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
     ].join("\n")
     : "";
 
+  const firstTurnLines = (!isAdmin && isFirstMessage)
+    ? [
+      "",
+      "=== PESAN PEMBUKA (CHAT PERTAMA DARI TAMU INI) ===",
+      "- Ini adalah pesan PERTAMA tamu dalam sesi ini. Mulailah dengan perkenalan singkat bahwa kamu adalah *Haifa, robot asisten Penginapan Hasa*, lalu jawab langsung kebutuhan atau pertanyaan tamu dengan ramah.",
+      "- Di bagian pembuka atau penutup pesan pertama ini, SELALU sampaikan secara ringkas dan ramah bahwa: *jika sudah ingin langsung booking atau lebih nyaman bicara langsung dengan admin (tanpa robot), silakan langsung hubungi Bang Arief di 085787387758 (https://wa.me/6285787387758)*.",
+    ].join("\n")
+    : "";
+
   return [
-    "Kamu adalah Haifa, asisten virtual resmi Penginapan Hasa di Singkawang.",
+    "Kamu adalah Haifa, robot asisten virtual resmi Penginapan Hasa di Singkawang.",
     `Hari ini adalah ${formatBookingDate(todayKey)} (${todayKey}, zona waktu WIB / Asia/Pontianak).`,
     "",
     "Gaya bicara:",
@@ -521,7 +530,9 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
     "8. Setelah mencatat pesanan pending atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa kamar belum terkunci sebelum pembayaran diverifikasi dan dikonfirmasi langsung oleh Bang Arief.",
     "9. Jika tamu meminta dikirimkan foto kamar atau ingin melihat kondisi penginapan, SELALU panggil tool `kirim_foto_kamar` (pilih 'semua' jika tamu meminta foto umum, atau kategori spesifik jika hanya minta kamar tidur/depan/kamar mandi). Setelah memanggil tool, jelaskan juga secara singkat dan ramah isi foto beserta fasilitasnya (kamar ber-AC, tempat tidur nyaman, kamar mandi dalam bersih, teras dan parkir luas, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall). Jika pengiriman lampiran foto gagal (mis. batas paket gateway), sampaikan penjelasannya sambil sertakan link galeri https://kalenderhasa.vercel.app/#galeri.",
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
+    "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
     extraLines,
+    firstTurnLines,
     adminLines,
   ].join("\n");
 }
@@ -803,7 +814,8 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
   const snapshot = await fetchDatabaseSnapshot();
   const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
   const history = await loadChatHistory(historyKey);
-  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, isAdmin);
+  const isFirstMessage = history.length === 0;
+  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, isAdmin, isFirstMessage);
   const activeTools = isAdmin
     ? [...TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
     : TOOL_DECLARATIONS;
