@@ -492,8 +492,8 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false, isFirstMes
     ? [
       "",
       "=== PESAN PEMBUKA (CHAT PERTAMA DARI TAMU INI) ===",
-      "- Ini adalah pesan PERTAMA tamu dalam sesi ini. Mulailah dengan perkenalan singkat bahwa kamu adalah *Haifa, robot asisten Penginapan Hasa*, lalu jawab langsung kebutuhan atau pertanyaan tamu dengan ramah.",
-      "- Di bagian pembuka atau penutup pesan pertama ini, SELALU sampaikan secara ringkas dan ramah bahwa: *jika sudah ingin langsung booking atau lebih nyaman bicara langsung dengan admin (tanpa robot), silakan langsung hubungi Bang Arief di 085787387758 (https://wa.me/6285787387758)*.",
+      "- Ini adalah pesan PERTAMA tamu dalam sesi ini. Perkenalkan diri singkat saja sebagai *Haifa, robot asisten Penginapan Hasa*, lalu langsung jawab pertanyaan tamu dengan ramah.",
+      "- Tambahkan 1 kalimat penutup singkat: *Untuk pembayaran resmi, langsung booking, atau jika masih bingung dengan Haifa, silakan langsung hubungi Bang Arief di 085787387758 ya.*",
     ].join("\n")
     : "";
 

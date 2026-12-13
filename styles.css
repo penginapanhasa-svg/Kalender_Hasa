@@ -2052,26 +2052,6 @@ h1 {
   box-shadow: 0 9px 22px rgba(51, 80, 41, 0.28);
 }
 
-.welcome-modal-admin {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 18px;
-  border: 1px solid var(--terracotta-border);
-  border-radius: 12px;
-  background: var(--terracotta-soft);
-  color: #9e4827;
-  font-size: 13.5px;
-  font-weight: 700;
-  transition: background .15s ease, border-color .15s ease;
-}
-
-.welcome-modal-admin:hover {
-  border-color: var(--terracotta);
-  background: #f9e4d7;
-}
-
 .welcome-modal-whatsapp {
   display: inline-flex;
   min-height: 44px;
