@@ -90,7 +90,7 @@ function buildMimiMessage(todayKey, checkoutRooms) {
       "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
       `Pengingat untuk hari ini (*${todayLabel}*):`,
       `Hari ini kamar yang check-out adalah kamar *${checkoutRooms[0]}*.`,
-      "Tolong disiapkan kamarnya ya Kak Mimi. Terima kasih banyak 🙏",
+      "Tolong disiapkan kamarnya ya Kak Mimi. Jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏",
     ].join("\n");
   }
 
@@ -99,7 +99,7 @@ function buildMimiMessage(todayKey, checkoutRooms) {
     "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
     `Pengingat untuk hari ini (*${todayLabel}*):`,
     `Hari ini kamar yang check-out adalah kedua kamar (*${roomList}*).`,
-    "Tolong disiapkan kedua kamarnya ya Kak Mimi. Terima kasih banyak 🙏",
+    "Tolong disiapkan kedua kamarnya ya Kak Mimi. Jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏",
   ].join("\n");
 }
 
