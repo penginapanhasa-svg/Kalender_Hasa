@@ -484,7 +484,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false) {
       "- Jika Bang Arief memerintahkan mengunci kamar (misal: 'kunci kamar tgl 20-22 Des a.n. Budi', 'kunci Deenaya besok', atau 'kunci 2 kamar ...'), segera panggil tool `kunci_kamar` untuk menulis langsung ke tab `Booking` Google Sheets.",
       "- Jika Bang Arief memerintahkan menghapus / membatalkan booking (misal: 'hapus booking Deenaya tgl 13 Des', 'hapus pesanan Hayfa', atau 'buka kunci kamar tgl 20 Des'), panggil tool `hapus_kunci_kamar`. Jika ditemukan lebih dari 1 data yang cocok dan Bang Arief belum menyebut kamar spesifik atau 'hapus keduanya', tampilkan daftar yang cocok (ID, kamar, nama, tanggal) dan minta konfirmasi dulu.",
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
-      "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, dan nama tamu ke Bang Arief.",
+      "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
     ].join("\n")
     : "";
 
@@ -724,7 +724,20 @@ async function executeToolCall(call, context) {
     }
 
     const guestName = String(args.nama_tamu || "").trim();
-    const guestPhone = String(args.no_wa_tamu || "").trim();
+    let guestPhone = String(args.no_wa_tamu || "").trim();
+
+    if (!guestPhone) {
+      const recentDeals = await loadPendingDeals();
+      const lowerGuest = guestName.toLowerCase();
+      const matchedDeal = recentDeals.find((deal) => (
+        (lowerGuest && deal.nama && deal.nama.toLowerCase().includes(lowerGuest))
+        || (deal.checkIn === args.check_in && deal.checkOut === args.check_out)
+      ));
+      if (matchedDeal && matchedDeal.no_wa) {
+        guestPhone = matchedDeal.no_wa;
+      }
+    }
+
     const locked = await lockRoomsInSheet({
       rooms: roomsToLock,
       check_in: args.check_in,
@@ -734,6 +747,25 @@ async function executeToolCall(call, context) {
       catatan: String(args.catatan || "Dikunci oleh Bang Arief via Haifa").trim(),
     });
     if (!locked.ok) return locked;
+
+    if (!guestPhone && locked.tamu && locked.tamu.phone) {
+      guestPhone = locked.tamu.phone;
+    }
+
+    if (!guestPhone && guestName) {
+      try {
+        const pendingRes = await fetchPendingBookingsFromSheet();
+        if (pendingRes.ok && Array.isArray(pendingRes.pending)) {
+          const lowerGuest = guestName.toLowerCase();
+          const matchedPending = pendingRes.pending.find((row) => (
+            row.Nama_Tamu && String(row.Nama_Tamu).toLowerCase().includes(lowerGuest) && row.No_WhatsApp
+          ));
+          if (matchedPending) guestPhone = String(matchedPending.No_WhatsApp).trim();
+        }
+      } catch (lookupError) {
+        console.error("Gagal mencari nomor WA tamu di Pending_Booking:", lookupError.message);
+      }
+    }
 
     const guestNotify = await notifyGuestRoomConfirmed({
       guestPhone,
@@ -1035,7 +1067,10 @@ async function notifyGuestRoomConfirmed({
   ].join("\n");
 
   try {
-    await sendFonnteMessage(target, message);
+    const result = await sendFonnteMessage(target, message);
+    if (result && result.status === false) {
+      return { sent: false, reason: result.reason || "ditolak oleh Fonnte" };
+    }
     return { sent: true, target };
   } catch (error) {
     console.error("Gagal mengirim konfirmasi kamar aman ke tamu:", error.message);

@@ -417,6 +417,7 @@ function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
           created: false,
           row: targetRow,
           id: rowId || cleanName || cleanPhone,
+          phone: rowPhone || cleanPhone,
         };
       }
     }
@@ -436,6 +437,7 @@ function upsertGuestInTamuSheet(spreadsheet, guestName, guestPhone) {
     created: true,
     row: targetRow,
     id: guestIdValue,
+    phone: cleanPhone,
   };
 }
 
