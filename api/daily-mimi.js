@@ -67,7 +67,11 @@ async function sendFonnteMessage(target, message) {
     const detail = await response.text().catch(() => "");
     throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
   }
-  return response.json().catch(() => ({}));
+  const data = await response.json().catch(() => ({}));
+  if (data && data.status === false) {
+    throw new Error(`Fonnte menolak pengiriman: ${data.reason || "status false"}`);
+  }
+  return data;
 }
 
 function buildMimiMessage(todayKey, checkoutRooms) {
