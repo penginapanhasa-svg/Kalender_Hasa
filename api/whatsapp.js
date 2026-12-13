@@ -438,10 +438,22 @@ async function tryQuickAdminLock(incomingText, payload) {
   const remainingDeals = deals.filter((_, index) => index !== targetIndex);
   await savePendingDeals(remainingDeals);
 
+  const guestNotify = await notifyGuestRoomConfirmed({
+    guestPhone: deal.no_wa,
+    guestName: deal.nama,
+    checkInLabel: locked.check_in_label,
+    checkOutLabel: locked.check_out_label,
+    roomCount: locked.locked_rooms.length,
+    nights: deal.nights,
+  });
+
   const guestLabel = deal.nama ? `${deal.nama} (${deal.no_wa})` : deal.no_wa;
   const tamuNote = locked.tamu
     ? `• Tab Tamu: ${locked.tamu.created ? "ditambahkan" : "diperbarui"} di baris ${locked.tamu.row} (ID: ${locked.tamu.id})`
     : "• Tab Tamu: dilewati (nama/WA kosong atau tab belum ditemukan)";
+  const guestNotifyNote = guestNotify.sent
+    ? `• Info ke tamu: terkirim ke ${guestNotify.target} ✅`
+    : `• Info ke tamu: belum terkirim (${guestNotify.reason})`;
   return [
     "Siap Bang Arief, kamar sudah dikunci di kalender ✅",
     `• Kamar: *${locked.locked_rooms.join(" & ")}*`,
@@ -450,6 +462,7 @@ async function tryQuickAdminLock(incomingText, payload) {
     `• Check-out: *${locked.check_out_label}*`,
     `• Jumlah: ${locked.locked_rooms.length} kamar (${deal.nights} malam)`,
     tamuNote,
+    guestNotifyNote,
   ].join("\n");
 }
 
@@ -710,14 +723,30 @@ async function executeToolCall(call, context) {
       roomsToLock = availability.availableRooms.slice(0, requestedCount);
     }
 
-    return lockRoomsInSheet({
+    const guestName = String(args.nama_tamu || "").trim();
+    const guestPhone = String(args.no_wa_tamu || "").trim();
+    const locked = await lockRoomsInSheet({
       rooms: roomsToLock,
       check_in: args.check_in,
       check_out: args.check_out,
-      nama: String(args.nama_tamu || "").trim(),
-      no_wa: String(args.no_wa_tamu || "").trim(),
+      nama: guestName,
+      no_wa: guestPhone,
       catatan: String(args.catatan || "Dikunci oleh Bang Arief via Haifa").trim(),
     });
+    if (!locked.ok) return locked;
+
+    const guestNotify = await notifyGuestRoomConfirmed({
+      guestPhone,
+      guestName,
+      checkInLabel: locked.check_in_label,
+      checkOutLabel: locked.check_out_label,
+      roomCount: locked.locked_rooms.length,
+      nights: availability.nights,
+    });
+    return {
+      ...locked,
+      guest_notified: guestNotify,
+    };
   }
 
   return { ok: false, error: `Tool tidak dikenal: ${call.name}` };
@@ -963,6 +992,54 @@ async function notifyAdminAboutChat({
     await sendFonnteMessage(adminPhone, lines.join("\n"));
   } catch (notifyError) {
     console.error("Gagal mengirim laporan ke admin:", notifyError.message);
+  }
+}
+
+function formatIndonesianWaTarget(rawPhone) {
+  const digits = normalizePhone(rawPhone);
+  if (!digits) return "";
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  return digits;
+}
+
+async function notifyGuestRoomConfirmed({
+  guestPhone,
+  guestName = "",
+  checkInLabel = "",
+  checkOutLabel = "",
+  roomCount = 1,
+  nights = 1,
+}) {
+  const target = formatIndonesianWaTarget(guestPhone);
+  const adminPhone = getAdminPhone();
+  if (!target) {
+    return { sent: false, reason: "nomor WA tamu belum tercantum" };
+  }
+  if (adminPhone && target === adminPhone) {
+    return { sent: false, reason: "nomor sama dengan admin" };
+  }
+
+  const greetingName = guestName ? `Kak *${guestName}*` : "Kak";
+  const message = [
+    `Halo ${greetingName}! Saya *Haifa*, robot asisten Penginapan Hasa 🌷`,
+    "",
+    "Kabar baik — pemesanan kamu sudah dikonfirmasi dan *kamarnya sudah aman*! ✅",
+    `• Check-in: *${checkInLabel}*`,
+    `• Check-out: *${checkOutLabel}*`,
+    `• Jumlah: *${roomCount} kamar* (${nights} malam)`,
+    "",
+    "Lokasi Penginapan Hasa: https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw",
+    "Rute langsung: https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving",
+    "",
+    "Terima kasih banyak, sampai jumpa di Penginapan Hasa Singkawang! Jika ada kebutuhan tambahan, silakan hubungi Bang Arief di 085787387758.",
+  ].join("\n");
+
+  try {
+    await sendFonnteMessage(target, message);
+    return { sent: true, target };
+  } catch (error) {
+    console.error("Gagal mengirim konfirmasi kamar aman ke tamu:", error.message);
+    return { sent: false, reason: error && error.message ? error.message : "gagal kirim WA" };
   }
 }
 
