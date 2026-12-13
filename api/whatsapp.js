@@ -15,6 +15,7 @@ const {
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
+const DEFAULT_MIMI_PHONE = "6285754898215";
 const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhasa.vercel.app").replace(/\/+$/, "");
 const GALLERY_URL = `${SITE_BASE_URL}/#galeri`;
 const MAX_HISTORY_TURNS = 8;
@@ -179,8 +180,28 @@ const ADMIN_TOOL_DECLARATIONS = [
   },
 ];
 
+const STAFF_TOOL_DECLARATIONS = [
+  {
+    name: "cek_jadwal_checkin_checkout",
+    description: "KHUSUS STAF (Kak Mimi) & ADMIN (Bang Arief): Mengecek daftar kamar spesifik (Almaheera / Deenaya) yang check-in, check-out, dan sedang terisi pada tanggal tertentu (default hari ini WIB).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        tanggal: {
+          type: "STRING",
+          description: "Opsional: tanggal yang dicek dalam format YYYY-MM-DD (misal 2026-12-13). Kosongkan untuk mengecek hari ini.",
+        },
+      },
+    },
+  },
+];
+
 function getAdminPhone() {
   return normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
+}
+
+function getMimiPhone() {
+  return normalizePhone(process.env.MIMI_PHONE || DEFAULT_MIMI_PHONE);
 }
 
 function getRedisConfig() {
@@ -430,7 +451,7 @@ async function tryQuickAdminLock(incomingText, payload) {
   ].join("\n");
 }
 
-function buildSystemInstruction(todayKey, extraInfo, isAdmin = false, isFirstMessage = false) {
+function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi = false, isFirstMessage = false } = {}) {
   const extraLines = extraInfo.length > 0
     ? [
       "",
@@ -445,6 +466,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false, isFirstMes
       "=== MODE ADMIN AKTIF (PENGIRIM ADALAH BANG ARIEF / PEMILIK PENGINAPAN HASA) ===",
       "- Pengirim pesan ini adalah *Bang Arief* (pemilik Penginapan Hasa, 085787387758).",
       "- Khusus untuk Bang Arief, kamu BOLEH menyebutkan nama kamar internal (`Almaheera` / `Deenaya`) dan sisa jumlah kamar.",
+      "- Jika Bang Arief menanyakan jadwal check-in / check-out hari ini atau tanggal tertentu, panggil tool `cek_jadwal_checkin_checkout`.",
       "- Jika Bang Arief memerintahkan mengunci kamar (misal: 'kunci kamar tgl 20-22 Des a.n. Budi', 'kunci Deenaya besok', atau 'kunci 2 kamar ...'), segera panggil tool `kunci_kamar` untuk menulis langsung ke tab `Booking` Google Sheets.",
       "- Jika Bang Arief memerintahkan menghapus / membatalkan booking (misal: 'hapus booking Deenaya tgl 13 Des', 'hapus pesanan Hayfa', atau 'buka kunci kamar tgl 20 Des'), panggil tool `hapus_kunci_kamar`. Jika ditemukan lebih dari 1 data yang cocok dan Bang Arief belum menyebut kamar spesifik atau 'hapus keduanya', tampilkan daftar yang cocok (ID, kamar, nama, tanggal) dan minta konfirmasi dulu.",
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
@@ -452,7 +474,20 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false, isFirstMes
     ].join("\n")
     : "";
 
-  const firstTurnLines = (!isAdmin && isFirstMessage)
+  const staffLines = (isMimi && !isAdmin)
+    ? [
+      "",
+      "=== MODE STAF AKTIF (PENGIRIM ADALAH KAK MIMI / TIM PENGINAPAN HASA) ===",
+      "- Pengirim pesan ini adalah *Kak Mimi* (tim operasional Penginapan Hasa).",
+      "- Sapa dengan ramah dan penuh hormat sebagai *Kak Mimi* (tanpa salam keagamaan).",
+      "- Khusus untuk Kak Mimi, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*) saat menginformasikan jadwal *check-in* dan *check-out* hari ini maupun tanggal lain yang ditanyakan Kak Mimi.",
+      "- Setiap kali Kak Mimi bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat.",
+      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan ingatkan secara ramah untuk cek air, listrik, serta memastikan WC dalam kondisi bersih jika ada kamar yang check-out/check-in.",
+      "- JANGAN arahkan Kak Mimi ke alur pembayaran tamu atau pesan pembuka tamu. Jika Kak Mimi meminta mengubah/mengunci/menghapus jadwal booking, sampaikan dengan sopan bahwa perubahan jadwal hanya dilakukan melalui Bang Arief (085787387758).",
+    ].join("\n")
+    : "";
+
+  const firstTurnLines = (!isAdmin && !isMimi && isFirstMessage)
     ? [
       "",
       "=== PESAN PEMBUKA (CHAT PERTAMA DARI TAMU INI) ===",
@@ -498,6 +533,7 @@ function buildSystemInstruction(todayKey, extraInfo, isAdmin = false, isFirstMes
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
     extraLines,
     firstTurnLines,
+    staffLines,
     adminLines,
   ].join("\n");
 }
@@ -599,6 +635,31 @@ async function executeToolCall(call, context) {
       room_count: check.room_count,
       nights: check.nights,
       total_formatted: check.total_formatted,
+    };
+  }
+
+  if (call.name === "cek_jadwal_checkin_checkout") {
+    if (!context.isAdmin && !context.isMimi) {
+      return { ok: false, error: "Akses ditolak: hanya Kak Mimi atau Bang Arief yang dapat melihat jadwal kamar detail." };
+    }
+    const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(String(args.tanggal || "").trim())
+      ? String(args.tanggal).trim()
+      : getSingkawangTodayKey();
+    const record = context.snapshot.recordMap.get(targetDate);
+    const checkinRooms = record && Array.isArray(record.checkInRooms) ? record.checkInRooms : [];
+    const checkoutRooms = record && Array.isArray(record.checkoutRooms) ? record.checkoutRooms : [];
+    const occupiedRooms = record && record.rooms
+      ? ROOM_NAMES.filter((room) => Boolean(record.rooms[room]))
+      : [];
+    const vacantRooms = ROOM_NAMES.filter((room) => !occupiedRooms.includes(room));
+    return {
+      ok: true,
+      date: targetDate,
+      date_label: formatBookingDate(targetDate),
+      checkin_rooms: checkinRooms,
+      checkout_rooms: checkoutRooms,
+      occupied_rooms: occupiedRooms,
+      vacant_rooms: vacantRooms,
     };
   }
 
@@ -738,7 +799,7 @@ const SLOW_OR_ERROR_GUEST_REPLY = [
   "Kamu juga bisa cek ketersediaan kamar & foto di https://kalenderhasa.vercel.app/ — terima kasih!",
 ].join("\n");
 
-async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin = false) {
+async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmin = false, isMimi = false } = {}) {
   const fallbackReply = SLOW_OR_ERROR_GUEST_REPLY;
 
   if (!process.env.GEMINI_API_KEY) {
@@ -750,10 +811,14 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
   const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
   const history = await loadChatHistory(historyKey);
   const isFirstMessage = history.length === 0;
-  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, isAdmin, isFirstMessage);
+  const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, {
+    isAdmin,
+    isMimi,
+    isFirstMessage,
+  });
   const activeTools = isAdmin
-    ? [...TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
-    : TOOL_DECLARATIONS;
+    ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
+    : (isMimi ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS] : TOOL_DECLARATIONS);
 
   const userTurnText = senderName
     ? `[Nama kontak WA: ${senderName}]\n${userMessage}`
@@ -791,7 +856,7 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, isAdmin 
     for (const call of functionCalls) {
       let toolOutput;
       try {
-        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName, isAdmin });
+        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName, isAdmin, isMimi });
       } catch (error) {
         console.error(`Gagal menjalankan tool ${call.name}:`, error);
         toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
@@ -1088,7 +1153,9 @@ module.exports = async function handler(request, response) {
   }
 
   const adminPhone = getAdminPhone();
+  const mimiPhone = getMimiPhone();
   const isAdminSender = Boolean(adminPhone && senderPhone === adminPhone);
+  const isMimiSender = Boolean(mimiPhone && senderPhone === mimiPhone);
 
   try {
     const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
@@ -1106,7 +1173,10 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, isAdminSender);
+    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
+      isAdmin: isAdminSender,
+      isMimi: isMimiSender,
+    });
     await sendFonnteMessage(senderPhone, replyText);
     await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText, dealInfo });
     return response.status(200).json({ ok: true, replied: true });
