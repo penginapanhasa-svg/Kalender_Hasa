@@ -336,6 +336,25 @@ async function acquireAtomicLock(key, ttlSeconds) {
   }
 }
 
+async function releaseAtomicLock(key) {
+  FALLBACK_DEDUP.delete(key);
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([["DEL", key]]),
+      signal: AbortSignal.timeout(2500),
+    });
+  } catch (error) {
+    console.error("Gagal melepas lock Redis:", error.message);
+  }
+}
+
 function hashText(value) {
   return crypto.createHash("sha256").update(String(value || "")).digest("hex").slice(0, 24);
 }
@@ -1384,19 +1403,24 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, ignored: true, reason: "invalid_or_self_sender" });
   }
 
-  const messageId = String(payload.id || payload.message_id || payload.msgid || "").trim();
+  const messageId = String(payload.inboxid || payload.message_id || payload.msgid || "").trim();
+  const messageTimestamp = String(payload.timestamp || payload.time || "").trim();
+  const hasUniqueSignal = Boolean(messageId || messageTimestamp);
   const dedupFingerprint = messageId
     ? `id:${messageId}`
-    : `msg:${senderPhone}:${hashText(`${incomingText.toLowerCase()}|${incomingMedia.url || incomingMedia.filename}`)}`;
+    : `msg:${senderPhone}:${hashText(`${messageTimestamp}|${incomingText.toLowerCase()}|${incomingMedia.url || incomingMedia.filename}`)}`;
   const dedupKey = `penginapan-hasa:wa-dedup:${dedupFingerprint}`;
-  const isFreshMessage = await acquireAtomicLock(dedupKey, DEDUP_TTL_SECONDS);
+  const dedupTtlSeconds = hasUniqueSignal ? DEDUP_TTL_SECONDS : 12;
+  const isFreshMessage = await acquireAtomicLock(dedupKey, dedupTtlSeconds);
   if (!isFreshMessage) {
+    console.info("Lewati webhook duplikat:", { senderPhone, reason: "duplicate_message" });
     return response.status(200).json({ ok: true, ignored: true, reason: "duplicate_message" });
   }
 
   const senderLockKey = `penginapan-hasa:wa-lock:${senderPhone}`;
   const acquiredSenderLock = await acquireAtomicLock(senderLockKey, SENDER_LOCK_TTL_SECONDS);
   if (!acquiredSenderLock) {
+    console.info("Lewati webhook sementara pengirim sibuk:", { senderPhone, reason: "sender_busy" });
     return response.status(200).json({ ok: true, ignored: true, reason: "sender_busy" });
   }
 
@@ -1452,5 +1476,7 @@ module.exports = async function handler(request, response) {
       errorMessage: error && error.message ? error.message : String(error),
     });
     return response.status(200).json({ ok: false, handled: true });
+  } finally {
+    await releaseAtomicLock(senderLockKey);
   }
 };
