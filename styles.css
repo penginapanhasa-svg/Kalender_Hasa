@@ -296,6 +296,100 @@ h1, h2, h3, p { margin: 0; }
   to { transform: rotate(360deg); }
 }
 
+/* Maintenance Banner */
+.maintenance-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 15px 20px;
+  border: 1px solid var(--terracotta-border);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fff9f5 0%, #fdf1ea 100%);
+  box-shadow: 0 8px 22px rgba(194, 106, 70, 0.08);
+}
+
+.maintenance-banner-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--terracotta);
+  color: #fff;
+}
+
+.maintenance-banner-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.maintenance-banner-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.maintenance-banner-copy strong {
+  display: block;
+  color: #964120;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.maintenance-banner-copy p {
+  margin-top: 3px;
+  color: #5c3a2c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.maintenance-banner-copy a {
+  color: #964120;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.maintenance-banner-button {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 1px solid #136c37;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #1b8c49 0%, #15763c 100%);
+  box-shadow: 0 6px 14px rgba(21, 118, 60, 0.18);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+
+.maintenance-banner-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(21, 118, 60, 0.24);
+}
+
+@media (max-width: 720px) {
+  .maintenance-banner {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+  }
+
+  .maintenance-banner-button {
+    width: 100%;
+  }
+}
+
 /* Hero Intro */
 .page-intro {
   position: relative;
