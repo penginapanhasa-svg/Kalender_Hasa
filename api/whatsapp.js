@@ -100,6 +100,51 @@ const TOOL_DECLARATIONS = [
       required: ["nama_tamu", "check_in", "check_out", "jumlah_kamar"],
     },
   },
+  {
+    name: "laporkan_bukti_bayar",
+    description: "Mengirimkan laporan & bukti pembayaran dari tamu ke Bang Arief untuk dicek mutasi BRI secara manual dan disiapkan untuk kunci cepat dengan 1 kata 'kunci'. Panggil tool ini setiap kali tamu mengirim bukti transfer/pembayaran atau mengabarkan sudah bayar. Tool ini TIDAK mengunci kamar secara otomatis.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        nama_tamu: {
+          type: "STRING",
+          description: "Opsional: nama tamu yang memesan.",
+        },
+        check_in: {
+          type: "STRING",
+          description: "Opsional: tanggal check-in format YYYY-MM-DD jika diketahui.",
+        },
+        check_out: {
+          type: "STRING",
+          description: "Opsional: tanggal check-out format YYYY-MM-DD jika diketahui.",
+        },
+        jumlah_kamar: {
+          type: "INTEGER",
+          description: "Opsional: jumlah kamar (1 atau 2).",
+        },
+        nominal_terbaca: {
+          type: "STRING",
+          description: "Nominal transfer yang terbaca di bukti bayar atau disebut tamu (misal 'Rp150.000').",
+        },
+        bank_tujuan_terbaca: {
+          type: "STRING",
+          description: "Nama penerima / bank tujuan yang terbaca di bukti bayar.",
+        },
+        tanggal_transfer_terbaca: {
+          type: "STRING",
+          description: "Tanggal & jam transfer yang terbaca di bukti bayar.",
+        },
+        nomor_referensi: {
+          type: "STRING",
+          description: "Nomor referensi / ID transaksi di bukti bayar jika ada.",
+        },
+        ringkasan_struk: {
+          type: "STRING",
+          description: "Ringkasan singkat hasil pemeriksaan bukti bayar.",
+        },
+      },
+    },
+  },
 ];
 
 const ADMIN_TOOL_DECLARATIONS = [
@@ -531,6 +576,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     `9. Jika tamu meminta foto kamar atau ingin melihat kondisi penginapan, JANGAN menjanjikan pengiriman file gambar lewat chat (karena keterbatasan sistem WA). Langsung berikan link galeri ${GALLERY_URL} yang langsung membuka bagian foto kamar di website, disertai penjelasan singkat & ramah mengenai isi galeri dan fasilitasnya (kamar tidur ber-AC dengan tempat tidur nyaman, tampak depan rapi dengan teras & parkir luas, kamar mandi dalam yang bersih, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall).`,
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
+    "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi lalu bandingkan dengan total tagihan resmi; (b) SELALU panggil tool `laporkan_bukti_bayar` agar bukti bayar & laporannya langsung dikirim ke Bang Arief untuk dicek mutasi secara manual; (c) JANGAN pernah menyatakan kamar sudah terkunci/lunas sebelum Bang Arief mengecek mutasi — sampaikan dengan ramah bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief, nanti setelah Bang Arief cek mutasi dan kunci kamar, Haifa akan langsung kabari kalau *kamarnya sudah aman*; (d) Jika gambar tidak terbaca otomatis dari gateway (`image_readable: false`), tetap panggil `laporkan_bukti_bayar` dan minta tamu sekalian kirim fotonya ke Bang Arief di *085787387758* agar cepat dicek.",
     extraLines,
     firstTurnLines,
     staffLines,
@@ -538,7 +584,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
   ].join("\n");
 }
 
-async function callGemini(contents, systemInstruction, tools) {
+async function callGemini(contents, systemInstruction, tools, timeoutMs = 10000) {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -558,7 +604,7 @@ async function callGemini(contents, systemInstruction, tools) {
         maxOutputTokens: 650,
       },
     }),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!response.ok) {
@@ -635,6 +681,66 @@ async function executeToolCall(call, context) {
       room_count: check.room_count,
       nights: check.nights,
       total_formatted: check.total_formatted,
+    };
+  }
+
+  if (call.name === "laporkan_bukti_bayar") {
+    const existingDeals = await loadPendingDeals();
+    const matchedDeal = existingDeals.find((item) => item.no_wa === context.senderPhone) || null;
+
+    let checkIn = String(args.check_in || (matchedDeal && matchedDeal.checkIn) || "").trim();
+    let checkOut = String(args.check_out || (matchedDeal && matchedDeal.checkOut) || "").trim();
+    let roomCount = Number(args.jumlah_kamar || (matchedDeal && matchedDeal.roomCount) || 1);
+    let checkInLabel = (matchedDeal && matchedDeal.checkInLabel) || "";
+    let checkOutLabel = (matchedDeal && matchedDeal.checkOutLabel) || "";
+    let nights = (matchedDeal && matchedDeal.nights) || 0;
+    let totalFormatted = (matchedDeal && matchedDeal.totalFormatted) || "";
+
+    if (checkIn && checkOut) {
+      const quote = checkAvailabilityAndQuote(
+        context.snapshot.recordMap,
+        checkIn,
+        checkOut,
+        roomCount,
+      );
+      if (quote.ok) {
+        checkIn = quote.check_in;
+        checkOut = quote.check_out;
+        checkInLabel = quote.check_in_label;
+        checkOutLabel = quote.check_out_label;
+        roomCount = quote.room_count;
+        nights = quote.nights;
+        totalFormatted = quote.total_formatted || totalFormatted;
+      }
+    }
+
+    const guestName = String(
+      args.nama_tamu
+      || (matchedDeal && matchedDeal.nama)
+      || context.senderName
+      || "",
+    ).trim();
+
+    return {
+      ok: true,
+      reported_to_admin: true,
+      locked: false,
+      image_readable: Boolean(context.mediaInlineData),
+      media_url: (context.media && context.media.url) || "",
+      nama: guestName,
+      no_wa: context.senderPhone,
+      check_in: checkIn,
+      check_out: checkOut,
+      check_in_label: checkInLabel,
+      check_out_label: checkOutLabel,
+      room_count: roomCount,
+      nights,
+      total_formatted: totalFormatted,
+      nominal_terbaca: String(args.nominal_terbaca || "").trim(),
+      bank_tujuan_terbaca: String(args.bank_tujuan_terbaca || "").trim(),
+      tanggal_transfer_terbaca: String(args.tanggal_transfer_terbaca || "").trim(),
+      nomor_referensi: String(args.nomor_referensi || "").trim(),
+      ringkasan_struk: String(args.ringkasan_struk || "").trim(),
     };
   }
 
@@ -799,11 +905,59 @@ const SLOW_OR_ERROR_GUEST_REPLY = [
   "Kamu juga bisa cek ketersediaan kamar & foto di https://kalenderhasa.vercel.app/ — terima kasih!",
 ].join("\n");
 
-async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmin = false, isMimi = false } = {}) {
+const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
+
+function extractIncomingMedia(payload) {
+  const candidates = [payload.url, payload.file, payload.media, payload.image, payload.attachment];
+  let url = "";
+  for (const candidate of candidates) {
+    const clean = String(candidate || "").trim();
+    if (/^https?:\/\//i.test(clean)) {
+      url = clean;
+      break;
+    }
+  }
+  const filename = String(payload.filename || "").trim();
+  const type = String(payload.type || payload.mimetype || payload.mime || "").trim().toLowerCase();
+  const hasMedia = Boolean(url || filename || /(image|photo|jpeg|jpg|png|webp|pdf|document)/.test(type));
+  return { hasMedia, url, filename, type };
+}
+
+async function fetchMediaAsInlineData(mediaUrl) {
+  if (!mediaUrl || !/^https?:\/\//i.test(mediaUrl)) return null;
+  try {
+    const response = await fetch(mediaUrl, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok) return null;
+    const rawMime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const isSupported = rawMime.startsWith("image/") || rawMime === "application/pdf";
+    if (!isSupported) return null;
+    const contentLength = Number(response.headers.get("content-length") || 0);
+    if (contentLength > MAX_MEDIA_BYTES) return null;
+    const arrayBuffer = await response.arrayBuffer();
+    if (!arrayBuffer || arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_MEDIA_BYTES) return null;
+    return {
+      mimeType: rawMime,
+      data: Buffer.from(arrayBuffer).toString("base64"),
+    };
+  } catch (error) {
+    console.error("Gagal mengunduh lampiran media dari webhook:", error.message);
+    return null;
+  }
+}
+
+async function generateHaifaReply(
+  userMessage,
+  senderPhone,
+  senderName,
+  { isAdmin = false, isMimi = false, media = null } = {},
+) {
   const fallbackReply = SLOW_OR_ERROR_GUEST_REPLY;
 
   if (!process.env.GEMINI_API_KEY) {
-    return { replyText: fallbackReply, dealInfo: null };
+    return { replyText: fallbackReply, dealInfo: null, paymentProofInfo: null };
   }
 
   const todayKey = getSingkawangTodayKey();
@@ -811,6 +965,7 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmi
   const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
   const history = await loadChatHistory(historyKey);
   const isFirstMessage = history.length === 0;
+  const mediaInlineData = media && media.url ? await fetchMediaAsInlineData(media.url) : null;
   const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, {
     isAdmin,
     isMimi,
@@ -820,24 +975,32 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmi
     ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
     : (isMimi ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS] : TOOL_DECLARATIONS);
 
-  const userTurnText = senderName
-    ? `[Nama kontak WA: ${senderName}]\n${userMessage}`
-    : userMessage;
+  const mediaNote = media && media.hasMedia
+    ? (mediaInlineData
+      ? "\n[Lampiran bukti bayar berhasil dimuat — periksa nominal, bank/nama penerima, tanggal, dan no referensi, lalu panggil tool laporkan_bukti_bayar.]"
+      : "\n[Tamu mengirim lampiran gambar/file, namun URL gambar tidak diteruskan atau tidak dapat diunduh dari gateway. Jika ini bukti bayar, tetap panggil tool laporkan_bukti_bayar dengan catatan bahwa gambar tidak terbaca otomatis.]")
+    : "";
+  const userTurnText = `${senderName ? `[Nama kontak WA: ${senderName}]\n` : ""}${userMessage}${mediaNote}`;
+  const userParts = mediaInlineData
+    ? [{ text: userTurnText }, { inlineData: mediaInlineData }]
+    : [{ text: userTurnText }];
 
   const contents = [
     ...history.map((turn) => ({
       role: turn.role,
       parts: [{ text: turn.text }],
     })),
-    { role: "user", parts: [{ text: userTurnText }] },
+    { role: "user", parts: userParts },
   ];
 
   let finalText = "";
   let dealInfo = null;
+  let paymentProofInfo = null;
   const looksLikeDealMessage = /\b(memesan|pesan kamar|booking|book|deal|fix|jadi pesan|siap bayar|mau bayar|transfer|lunas|konfirmasi pemesanan)\b/i.test(userMessage);
+  const geminiTimeoutMs = mediaInlineData ? 12000 : 10000;
 
   for (let round = 0; round < 3; round += 1) {
-    const result = await callGemini(contents, systemInstruction, activeTools);
+    const result = await callGemini(contents, systemInstruction, activeTools, geminiTimeoutMs);
     const candidate = result && result.candidates && result.candidates[0];
     const parts = (candidate && candidate.content && candidate.content.parts) || [];
 
@@ -856,13 +1019,41 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmi
     for (const call of functionCalls) {
       let toolOutput;
       try {
-        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName, isAdmin, isMimi });
+        toolOutput = await executeToolCall(call, {
+          snapshot,
+          senderPhone,
+          senderName,
+          isAdmin,
+          isMimi,
+          media,
+          mediaInlineData,
+        });
       } catch (error) {
         console.error(`Gagal menjalankan tool ${call.name}:`, error);
         toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
       }
 
-      if (call.name === "catat_pesanan_pending" && toolOutput && toolOutput.saved) {
+      if (call.name === "laporkan_bukti_bayar" && toolOutput && toolOutput.reported_to_admin) {
+        paymentProofInfo = {
+          kind: "payment_proof",
+          nama: toolOutput.nama || senderName || "",
+          no_wa: senderPhone,
+          checkIn: toolOutput.check_in || "",
+          checkOut: toolOutput.check_out || "",
+          checkInLabel: toolOutput.check_in_label || "",
+          checkOutLabel: toolOutput.check_out_label || "",
+          roomCount: toolOutput.room_count || 1,
+          nights: toolOutput.nights || 1,
+          totalFormatted: toolOutput.total_formatted || "",
+          nominalTerbaca: toolOutput.nominal_terbaca || "",
+          bankTujuanTerbaca: toolOutput.bank_tujuan_terbaca || "",
+          tanggalTransferTerbaca: toolOutput.tanggal_transfer_terbaca || "",
+          nomorReferensi: toolOutput.nomor_referensi || "",
+          ringkasanStruk: toolOutput.ringkasan_struk || "",
+          mediaUrl: toolOutput.media_url || "",
+          imageReadable: Boolean(toolOutput.image_readable),
+        };
+      } else if (call.name === "catat_pesanan_pending" && toolOutput && toolOutput.saved) {
         dealInfo = {
           kind: "pending_saved",
           nama: toolOutput.nama || senderName || "",
@@ -912,10 +1103,10 @@ async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmi
     { role: "user", text: userMessage },
     { role: "model", text: reply },
   ]);
-  return { replyText: reply, dealInfo };
+  return { replyText: reply, dealInfo, paymentProofInfo };
 }
 
-async function sendFonnteMessage(target, message) {
+async function sendFonnteMessage(target, message, mediaUrl = "") {
   const token = String(process.env.FONNTE_TOKEN || "").trim();
   if (!token) {
     throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
@@ -924,6 +1115,9 @@ async function sendFonnteMessage(target, message) {
   const body = new URLSearchParams();
   body.set("target", target);
   body.set("message", message);
+  if (mediaUrl) {
+    body.set("url", mediaUrl);
+  }
 
   const response = await fetch("https://api.fonnte.com/send", {
     method: "POST",
@@ -953,6 +1147,7 @@ async function notifyAdminAboutChat({
   incomingText,
   replyText = "",
   dealInfo = null,
+  paymentProofInfo = null,
   errorMessage = "",
 }) {
   const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
@@ -969,6 +1164,47 @@ async function notifyAdminAboutChat({
       `• Pesan: "${truncateForNotice(incomingText, 240)}"`,
       `• Error: ${truncateForNotice(errorMessage, 220)}`,
       `• Balas manual: https://wa.me/${senderPhone}`,
+    ];
+  } else if (paymentProofInfo) {
+    const hasDates = Boolean(paymentProofInfo.checkIn && paymentProofInfo.checkOut);
+    if (hasDates) {
+      await recordPendingDealForAdmin({
+        kind: "payment_proof",
+        nama: paymentProofInfo.nama || senderName || "",
+        no_wa: senderPhone,
+        checkIn: paymentProofInfo.checkIn,
+        checkOut: paymentProofInfo.checkOut,
+        checkInLabel: paymentProofInfo.checkInLabel,
+        checkOutLabel: paymentProofInfo.checkOutLabel,
+        roomCount: paymentProofInfo.roomCount || 1,
+        nights: paymentProofInfo.nights || 1,
+        totalFormatted: paymentProofInfo.totalFormatted || "",
+      });
+    }
+    lines = [
+      "*[BUKTI BAYAR MASUK · Cek Mutasi BRI]*",
+      `• Tamu: ${paymentProofInfo.nama ? `${paymentProofInfo.nama} (${senderPhone})` : guestLabel}`,
+      ...(hasDates
+        ? [
+          `• Check-in: ${paymentProofInfo.checkInLabel}`,
+          `• Check-out: ${paymentProofInfo.checkOutLabel}`,
+          `• Pesanan: ${paymentProofInfo.roomCount} kamar · ${paymentProofInfo.nights} malam${paymentProofInfo.totalFormatted ? ` (Tagihan resmi: ${paymentProofInfo.totalFormatted})` : ""}`,
+        ]
+        : ["• Jadwal menginap: belum tercantum di chat terakhir (cek chat tamu)"]),
+      ...(paymentProofInfo.nominalTerbaca ? [`• Nominal terbaca: *${paymentProofInfo.nominalTerbaca}*`] : []),
+      ...(paymentProofInfo.bankTujuanTerbaca ? [`• Tujuan terbaca: ${paymentProofInfo.bankTujuanTerbaca}`] : []),
+      ...(paymentProofInfo.tanggalTransferTerbaca ? [`• Waktu transfer: ${paymentProofInfo.tanggalTransferTerbaca}`] : []),
+      ...(paymentProofInfo.nomorReferensi ? [`• No. Referensi: ${paymentProofInfo.nomorReferensi}`] : []),
+      ...(paymentProofInfo.ringkasanStruk ? [`• Catatan Haifa: ${paymentProofInfo.ringkasanStruk}`] : []),
+      ...(!paymentProofInfo.imageReadable
+        ? ["• Lampiran: gambar tidak terbaca otomatis dari gateway (cek di WA Haifa / minta tamu kirim langsung ke Bang Arief)."]
+        : []),
+      ...(paymentProofInfo.mediaUrl ? [`• Link bukti: ${paymentProofInfo.mediaUrl}`] : []),
+      `• Hubungi tamu: https://wa.me/${senderPhone}`,
+      "",
+      hasDates
+        ? "Silakan cek mutasi rekening BRI secara manual ya Bang. Jika uang sudah masuk, tinggal balas *kunci* (atau *kunci Deenaya* / *kunci Almaheera*) untuk mengunci kamar & mengabari tamu."
+        : "Silakan cek mutasi rekening BRI secara manual ya Bang, lalu balas perintah kunci beserta tanggalnya (misal: *kunci kamar tgl ... a.n. ...*).",
     ];
   } else if (dealInfo) {
     if (dealInfo.checkIn && dealInfo.checkOut) {
@@ -1004,7 +1240,16 @@ async function notifyAdminAboutChat({
   }
 
   try {
-    await sendFonnteMessage(adminPhone, lines.join("\n"));
+    const reportText = lines.join("\n");
+    if (paymentProofInfo && paymentProofInfo.mediaUrl) {
+      try {
+        const mediaRes = await sendFonnteMessage(adminPhone, reportText, paymentProofInfo.mediaUrl);
+        if (!mediaRes || mediaRes.status !== false) return;
+      } catch (mediaSendError) {
+        console.error("Gagal teruskan lampiran bukti bayar ke admin, fallback ke teks:", mediaSendError.message);
+      }
+    }
+    await sendFonnteMessage(adminPhone, reportText);
   } catch (notifyError) {
     console.error("Gagal mengirim laporan ke admin:", notifyError.message);
   }
@@ -1124,10 +1369,12 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, ignored: true });
   }
 
-  const incomingText = String(payload.message || payload.pesan || payload.text || "").trim().slice(0, 1200);
-  if (!incomingText) {
+  const rawText = String(payload.message || payload.pesan || payload.text || "").trim().slice(0, 1200);
+  const incomingMedia = extractIncomingMedia(payload);
+  if (!rawText && !incomingMedia.hasMedia) {
     return response.status(200).json({ ok: true, ignored: true, reason: "empty_message" });
   }
+  const incomingText = rawText || "[Tamu mengirim gambar/lampiran bukti pembayaran tanpa teks]";
 
   const senderPhone = normalizePhone(rawSender);
   const devicePhone = normalizePhone(payload.device);
@@ -1139,7 +1386,7 @@ module.exports = async function handler(request, response) {
   const messageId = String(payload.id || payload.message_id || payload.msgid || "").trim();
   const dedupFingerprint = messageId
     ? `id:${messageId}`
-    : `msg:${senderPhone}:${hashText(incomingText.toLowerCase())}`;
+    : `msg:${senderPhone}:${hashText(`${incomingText.toLowerCase()}|${incomingMedia.url || incomingMedia.filename}`)}`;
   const dedupKey = `penginapan-hasa:wa-dedup:${dedupFingerprint}`;
   const isFreshMessage = await acquireAtomicLock(dedupKey, DEDUP_TTL_SECONDS);
   if (!isFreshMessage) {
@@ -1173,12 +1420,20 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
+    const { replyText, dealInfo, paymentProofInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
       isAdmin: isAdminSender,
       isMimi: isMimiSender,
+      media: incomingMedia,
     });
     await sendFonnteMessage(senderPhone, replyText);
-    await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText, dealInfo });
+    await notifyAdminAboutChat({
+      senderPhone,
+      senderName,
+      incomingText,
+      replyText,
+      dealInfo,
+      paymentProofInfo,
+    });
     return response.status(200).json({ ok: true, replied: true });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
