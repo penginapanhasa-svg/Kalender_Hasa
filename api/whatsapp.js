@@ -25,9 +25,12 @@ const SENDER_LOCK_TTL_SECONDS = 15;
 const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
 const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
 const PENDING_DEALS_TTL_SECONDS = 86400;
+const ADMIN_TEST_MODE_KEY = "penginapan-hasa:wa-admin-test-mode";
+const ADMIN_TEST_MODE_TTL_SECONDS = 1800;
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
 let fallbackPendingDeals = [];
+let fallbackAdminTestModeUntil = 0;
 
 const TOOL_DECLARATIONS = [
   {
@@ -302,6 +305,66 @@ async function saveChatHistory(senderKey, history) {
     });
   } catch (error) {
     console.error("Gagal menyimpan riwayat chat Redis:", error.message);
+  }
+}
+
+async function clearChatHistory(senderKey) {
+  FALLBACK_MEMORY.delete(senderKey);
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([["DEL", senderKey]]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal menghapus riwayat chat Redis:", error.message);
+  }
+}
+
+async function isAdminInGuestTestMode() {
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(ADMIN_TEST_MODE_KEY)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        return data && data.result === "1";
+      }
+    } catch (error) {
+      console.error("Gagal membaca mode simulasi tamu Redis:", error.message);
+    }
+  }
+  return Date.now() < fallbackAdminTestModeUntil;
+}
+
+async function setAdminGuestTestMode(enabled) {
+  fallbackAdminTestModeUntil = enabled ? Date.now() + ADMIN_TEST_MODE_TTL_SECONDS * 1000 : 0;
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    const command = enabled
+      ? ["SET", ADMIN_TEST_MODE_KEY, "1", "EX", ADMIN_TEST_MODE_TTL_SECONDS]
+      : ["DEL", ADMIN_TEST_MODE_KEY];
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([command]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal mengubah mode simulasi tamu Redis:", error.message);
   }
 }
 
@@ -1146,16 +1209,18 @@ async function notifyAdminAboutChat({
   dealInfo = null,
   paymentProofInfo = null,
   errorMessage = "",
+  isSimulatedGuest = false,
 }) {
   const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
-  if (!adminPhone || senderPhone === adminPhone) return;
+  if (!adminPhone || (senderPhone === adminPhone && !isSimulatedGuest)) return;
 
+  const simTag = isSimulatedGuest ? " [SIMULASI TAMU]" : "";
   const guestLabel = senderName ? `${senderName} (${senderPhone})` : senderPhone;
   let lines;
 
   if (errorMessage) {
     lines = [
-      "*[ALERT Haifa · ERROR]*",
+      `*[ALERT Haifa · ERROR${simTag}]*`,
       "Ada chat masuk namun gagal diproses otomatis:",
       `• Tamu: ${guestLabel}`,
       `• Pesan: "${truncateForNotice(incomingText, 240)}"`,
@@ -1179,7 +1244,7 @@ async function notifyAdminAboutChat({
       });
     }
     lines = [
-      "*[BUKTI BAYAR MASUK · Cek Mutasi BRI]*",
+      `*[BUKTI BAYAR MASUK · Cek Mutasi BRI${simTag}]*`,
       `• Tamu: ${paymentProofInfo.nama ? `${paymentProofInfo.nama} (${senderPhone})` : guestLabel}`,
       ...(hasDates
         ? [
@@ -1208,8 +1273,8 @@ async function notifyAdminAboutChat({
       await recordPendingDealForAdmin(dealInfo);
     }
     const header = dealInfo.kind === "pending_saved"
-      ? "*[DEAL · PESANAN TERCATAT DI PENDING_BOOKING]*"
-      : "*[DEAL · TAMU SIAP PESAN / KONFIRMASI]*";
+      ? `*[DEAL · PESANAN TERCATAT DI PENDING_BOOKING${simTag}]*`
+      : `*[DEAL · TAMU SIAP PESAN / KONFIRMASI${simTag}]*`;
     lines = [
       header,
       `• Tamu: ${dealInfo.nama ? `${dealInfo.nama} (${senderPhone})` : guestLabel}`,
@@ -1222,6 +1287,7 @@ async function notifyAdminAboutChat({
       "Balas *kunci* (atau *kunci Deenaya* / *kunci Almaheera*) untuk langsung mengunci kamar ini di kalender.",
     ];
   } else {
+    if (isSimulatedGuest) return;
     const cooldownKey = `penginapan-hasa:wa-admin-notified:${senderPhone}`;
     const shouldNotify = await acquireAtomicLock(cooldownKey, ADMIN_NOTIFY_COOLDOWN_SECONDS);
     if (!shouldNotify) return;
@@ -1400,7 +1466,36 @@ module.exports = async function handler(request, response) {
       return response.status(200).json({ ok: true, ignored: true, reason: "self_echo" });
     }
 
-    if (isAdminSender) {
+    if (isAdminSender && /^\/?(?:tes\s+tamu|mode\s+tamu)$/i.test(rawText)) {
+      await setAdminGuestTestMode(true);
+      await clearChatHistory(historyKey);
+      await sendFonnteMessage(
+        senderPhone,
+        [
+          "*[Mode Simulasi Tamu AKTIF · 30 menit]*",
+          "Sekarang chat dari HP Bang Arief akan diperlakukan seperti *tamu biasa* (riwayat chat sudah di-reset bersih).",
+          "Bang Arief bisa tes pesan pembuka, tanya kamar, sampai kirim foto bukti transfer!",
+          "",
+          "Ketik *mode admin* atau */keluar* kapan saja untuk kembali ke mode Bang Arief.",
+        ].join("\n"),
+      );
+      return response.status(200).json({ ok: true, replied: true, test_mode: true });
+    }
+
+    if (isAdminSender && /^\/?(?:mode\s+admin|keluar|selesai\s+tes)$/i.test(rawText)) {
+      await setAdminGuestTestMode(false);
+      await clearChatHistory(historyKey);
+      await sendFonnteMessage(
+        senderPhone,
+        "*[Mode Admin AKTIF kembali]*\nHalo Bang Arief! Nomor kamu sudah kembali normal sebagai admin (bisa kunci/hapus kamar lagi).",
+      );
+      return response.status(200).json({ ok: true, replied: true, test_mode: false });
+    }
+
+    const isSimulatedGuest = isAdminSender ? await isAdminInGuestTestMode() : false;
+    const effectiveIsAdmin = isAdminSender && !isSimulatedGuest;
+
+    if (effectiveIsAdmin) {
       const quickLockReply = await tryQuickAdminLock(incomingText, payload);
       if (quickLockReply) {
         await sendFonnteMessage(senderPhone, quickLockReply);
@@ -1409,7 +1504,7 @@ module.exports = async function handler(request, response) {
     }
 
     const { replyText, dealInfo, paymentProofInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
-      isAdmin: isAdminSender,
+      isAdmin: effectiveIsAdmin,
       isMimi: isMimiSender,
       media: incomingMedia,
     });
@@ -1421,8 +1516,9 @@ module.exports = async function handler(request, response) {
       replyText,
       dealInfo,
       paymentProofInfo,
+      isSimulatedGuest,
     });
-    return response.status(200).json({ ok: true, replied: true });
+    return response.status(200).json({ ok: true, replied: true, simulated_guest: isSimulatedGuest });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
     if (!isAdminSender) {
