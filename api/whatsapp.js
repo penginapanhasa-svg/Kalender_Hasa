@@ -515,12 +515,58 @@ async function tryQuickAdminLock(incomingText, payload) {
   ].join("\n");
 }
 
+function extractBankAccountNumbers(extraInfo) {
+  const numbers = new Set();
+  const envAccount = String(process.env.BRI_ACCOUNT_NUMBER || process.env.BANK_ACCOUNT_NUMBER || "").replace(/\D/g, "");
+  if (envAccount.length >= 10 && envAccount.length <= 20) {
+    numbers.add(envAccount);
+  }
+  for (const item of extraInfo || []) {
+    const combined = `${item.topic || ""} ${item.value || ""}`;
+    if (!/(rekening|rek\b|bank|bri|transfer|pembayaran|bayar)/i.test(combined)) continue;
+    const matches = String(item.value || "").match(/\b\d(?:[\s-]?\d){9,19}\b/g) || [];
+    for (const raw of matches) {
+      const digits = raw.replace(/\D/g, "");
+      if (digits.length >= 10 && digits.length <= 20 && !digits.startsWith("08") && !digits.startsWith("628")) {
+        numbers.add(digits);
+      }
+    }
+  }
+  return Array.from(numbers);
+}
+
+function formatCopyableBankAccountReply(replyText, extraInfo) {
+  const accountNumbers = extractBankAccountNumbers(extraInfo);
+  let output = String(replyText || "");
+  for (const digits of accountNumbers) {
+    const flexPattern = digits.split("").join("[\\s-]*");
+    const wrappedPattern = new RegExp(`\`{1,3}\\*?${flexPattern}\\*?\`{1,3}`, "g");
+    if (wrappedPattern.test(output)) {
+      output = output.replace(wrappedPattern, `\`\`\`${digits}\`\`\``);
+      continue;
+    }
+    const barePattern = new RegExp(`(?:\\*)?\\b(${flexPattern})\\b(?:\\*)?`, "g");
+    output = output.replace(barePattern, `\n\`\`\`${digits}\`\`\`\n`);
+  }
+  return output.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi = false, isFirstMessage = false } = {}) {
-  const extraLines = extraInfo.length > 0
+  const envBankNumber = String(process.env.BRI_ACCOUNT_NUMBER || process.env.BANK_ACCOUNT_NUMBER || "").replace(/\D/g, "");
+  const envBankOwner = String(process.env.BRI_ACCOUNT_NAME || process.env.BANK_ACCOUNT_NAME || "").trim();
+  const envBankLine = envBankNumber
+    ? `- Rekening BRI Penginapan Hasa: Bank BRI \`\`\`${envBankNumber}\`\`\`${envBankOwner ? ` a.n. ${envBankOwner}` : ""}`
+    : "";
+  const formattedExtraItems = (extraInfo || []).map((item) => {
+    const valueFormatted = formatCopyableBankAccountReply(item.value, [item]);
+    return `- ${item.topic}: ${valueFormatted}`;
+  });
+  const infoLines = [...formattedExtraItems, ...(envBankLine ? [envBankLine] : [])];
+  const extraLines = infoLines.length > 0
     ? [
       "",
-      "Info tambahan dari Google Sheets (tab Info_Bot):",
-      ...extraInfo.map((item) => `- ${item.topic}: ${item.value}`),
+      "Info tambahan resmi Penginapan Hasa (termasuk rekening BRI dari tab Info_Bot):",
+      ...infoLines,
     ].join("\n")
     : "";
 
@@ -590,9 +636,9 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     "3. Saat menyebut tanggal kepada tamu, selalu sebutkan hari dan bulannya (contoh: *Jumat, 1 Januari 2027*).",
     "4. Jika tamu menanyakan pemesanan lebih dari 2 kamar, sampaikan bahwa pemesanan lebih dari 2 kamar akan dibantu konfirmasi langsung oleh admin / Haifa.",
     "5. KONFIRMASI PILIHAN TANGGAL (WAJIB): Setiap kali tamu sudah memilih/menanyakan tanggal menginap dan hasilnya *Tersedia*, sampaikan tanggal lengkap, jumlah kamar, dan total tarif resminya secara singkat, lalu *tanyakan konfirmasi dulu*: apakah tanggal tersebut ingin dikunci/dipesan? Tegaskan juga bahwa *penguncian tanggal wajib disertai pembayaran lunas (full payment) dan pengiriman bukti bayar*.",
-    "6. Sebelum memanggil `catat_pesanan_pending`, pastikan tamu sudah menjawab konfirmasi bahwa memang jadi ingin memesan/mengunci tanggal tersebut, sudah ada nama tamu, tanggal check-in, tanggal check-out, dan jumlah kamar (1 atau 2). Peranmu HANYA memberi info, mencatat ke `Pending_Booking`, dan meneruskan bukti bayar — kamu TIDAK memproses pembayaran dan TIDAK memberikan nomor rekening secara langsung.",
-    "7. Jika tamu mengirim format pemesanan dari website, menyatakan jadi pesan/kunci, atau setuju dengan tanggal & harganya, verifikasi ulang dengan `cek_kamar_dan_harga`. Jika *Tersedia*, sampaikan rincian singkatnya dan arahkan pembayaran *full payment (langsung lunas)* melalui *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) sambil menegaskan bahwa penguncian tanggal baru dilakukan setelah *bukti bayar* dikirimkan (bisa kirim di chat ini atau langsung ke Bang Arief) dan dicek mutasinya.",
-    "8. Setelah mencatat ke `Pending_Booking` atau mengarahkan pembayaran ke Bang Arief, tegaskan bahwa *kamar belum terkunci* sampai bukti pembayaran diterima dan diverifikasi oleh Bang Arief.",
+    "6. Sebelum memanggil `catat_pesanan_pending`, pastikan tamu sudah menjawab konfirmasi bahwa memang jadi ingin memesan/mengunci tanggal tersebut, sudah ada nama tamu, tanggal check-in, tanggal check-out, dan jumlah kamar (1 atau 2). Kamu HANYA boleh memberikan info rekening BRI resmi yang tercantum di data `Info tambahan resmi` di bawah (jangan pernah mengarang nomor rekening jika tidak tercantum di data).",
+    "7. Jika tamu mengirim format pemesanan dari website, menyatakan jadi/oke memesan, atau siap membayar: verifikasi ulang dengan `cek_kamar_dan_harga`. Jika *Tersedia*, sampaikan rincian singkatnya (tanggal lengkap, jumlah kamar, total *full payment / langsung lunas*). Jika info rekening BRI tersedia di `Info tambahan resmi`, sampaikan dengan jelas bahwa itu adalah *rekening BRI* beserta atas namanya, dan tampilkan nomor rekeningnya pada baris tersendiri dalam format monospace WhatsApp tiga backtick tanpa spasi/tanda hubung (contoh format: ```NOMOR_REKENING```) agar langsung bisa di-copy tamu. Lalu sampaikan singkat & sopan: *Jika sudah oke dan selesai transfer, silakan kirim bukti bayarnya di sini agar Haifa teruskan untuk diverifikasi langsung oleh Bang Arief. Kalau ada yang membingungkan, silakan langsung hubungi Bang Arief di 085787387758.* (Jika nomor rekening BRI belum tercantum di `Info tambahan resmi`, langsung arahkan tamu ke Bang Arief di 085787387758.)",
+    "8. Setelah memberikan info rekening BRI atau mencatat ke `Pending_Booking`, tegaskan bahwa *kamar belum terkunci* sampai bukti pembayaran dikirimkan dan diverifikasi mutasinya oleh Bang Arief.",
     `9. Jika tamu meminta foto kamar atau ingin melihat kondisi penginapan, JANGAN menjanjikan pengiriman file gambar lewat chat (karena keterbatasan sistem WA). Langsung berikan link galeri ${GALLERY_URL} yang langsung membuka bagian foto kamar di website, disertai penjelasan singkat & ramah mengenai isi galeri dan fasilitasnya (kamar tidur ber-AC dengan tempat tidur nyaman, tampak depan rapi dengan teras & parkir luas, kamar mandi dalam yang bersih, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall).`,
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
@@ -1117,7 +1163,8 @@ async function generateHaifaReply(
     contents.push({ role: "user", parts: responseParts });
   }
 
-  const reply = finalText || fallbackReply;
+  const rawReply = finalText || fallbackReply;
+  const reply = formatCopyableBankAccountReply(rawReply, snapshot.extraInfo);
   await saveChatHistory(historyKey, [
     ...history,
     { role: "user", text: userMessage },
