@@ -49,7 +49,7 @@ let visibleMonth = new Date();
 let hasCalendarData = false;
 const AUTO_REFRESH_INTERVAL_MS = 30000;
 const DAY_MS = 86400000;
-const WHATSAPP_NUMBER = "6285787387758"; // Sementara diarahkan ke Bang Arief selama Haifa dalam perbaikan (nomor Haifa: 628980398712)
+const WHATSAPP_NUMBER = "628980398712";
 const HOLIDAY_SURCHARGE = 100000;
 const SPECIAL_RATE_DATE = "2026-12-31";
 const SPECIAL_NIGHTLY_RATE = 230000;
@@ -166,9 +166,7 @@ function updateBookingDatePreviews() {
 
 function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
   elements.bookingWhatsApp.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-  elements.bookingWhatsApp.textContent = label === "Konfirmasi via WhatsApp"
-    ? "Konfirmasi ke Bang Arief via WhatsApp"
-    : label;
+  elements.bookingWhatsApp.textContent = label;
   elements.bookingWhatsApp.hidden = false;
 }
 
@@ -946,7 +944,7 @@ function initMascotAssistant() {
   const sectionMessages = {
     "cek-harga": () => (
       mascotBookingMessage
-      || "Hai! WhatsApp Haifa lagi diperbaiki ya, mohon bersabar—kamu tetap bisa cek kamar di sini lalu langsung hubungi Bang Arief di 085787387758~"
+      || "Hai! Aku Haifa~ Pilih tanggal check-in dan check-out di sini untuk cek kamar & estimasi harga ya!"
     ),
     lokasi: () => (
       "Ini Penginapan Hasa, dekat Singkawang Grand Mall loh — tengah kota banget! Langsung klik Menuju lokasi sekarang ya~"

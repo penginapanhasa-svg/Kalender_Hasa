@@ -379,6 +379,25 @@ h1, h2, h3, p { margin: 0; }
   box-shadow: 0 8px 18px rgba(21, 118, 60, 0.24);
 }
 
+.maintenance-banner.is-online {
+  border-color: var(--olive-border);
+  background: linear-gradient(135deg, #f7fbf4 0%, #edf6e8 100%);
+  box-shadow: 0 8px 22px rgba(71, 104, 58, 0.08);
+}
+
+.maintenance-banner.is-online .maintenance-banner-icon {
+  background: var(--available-dot);
+}
+
+.maintenance-banner.is-online .maintenance-banner-copy strong,
+.maintenance-banner.is-online .maintenance-banner-copy a {
+  color: var(--olive-deep);
+}
+
+.maintenance-banner.is-online .maintenance-banner-copy p {
+  color: var(--ink-soft);
+}
+
 @media (max-width: 720px) {
   .maintenance-banner {
     flex-wrap: wrap;
