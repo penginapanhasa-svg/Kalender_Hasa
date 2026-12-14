@@ -25,12 +25,9 @@ const SENDER_LOCK_TTL_SECONDS = 15;
 const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
 const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
 const PENDING_DEALS_TTL_SECONDS = 86400;
-const ADMIN_TEST_MODE_KEY = "penginapan-hasa:wa-admin-test-mode";
-const ADMIN_TEST_MODE_TTL_SECONDS = 1800;
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
 let fallbackPendingDeals = [];
-let fallbackAdminTestModeUntil = 0;
 
 const TOOL_DECLARATIONS = [
   {
@@ -101,51 +98,6 @@ const TOOL_DECLARATIONS = [
         },
       },
       required: ["nama_tamu", "check_in", "check_out", "jumlah_kamar"],
-    },
-  },
-  {
-    name: "laporkan_bukti_bayar",
-    description: "Melaporkan bukti transfer/pembayaran dari tamu ke Bang Arief agar dicek di mutasi rekening BRI dan disiapkan untuk kunci cepat dengan 1 kata 'kunci'. Panggil tool ini setiap kali tamu mengirim foto/lampiran bukti pembayaran atau mengabarkan sudah melakukan transfer/pembayaran. Tool ini TIDAK mengunci kamar secara otomatis.",
-    parameters: {
-      type: "OBJECT",
-      properties: {
-        nama_tamu: {
-          type: "STRING",
-          description: "Opsional: nama tamu yang memesan.",
-        },
-        check_in: {
-          type: "STRING",
-          description: "Opsional: tanggal check-in format YYYY-MM-DD jika diketahui dari percakapan.",
-        },
-        check_out: {
-          type: "STRING",
-          description: "Opsional: tanggal check-out format YYYY-MM-DD jika diketahui dari percakapan.",
-        },
-        jumlah_kamar: {
-          type: "INTEGER",
-          description: "Opsional: jumlah kamar (1 atau 2).",
-        },
-        nominal_terbaca: {
-          type: "STRING",
-          description: "Nominal transfer yang terbaca di gambar struk atau disebut tamu (misal 'Rp150.000').",
-        },
-        bank_tujuan_terbaca: {
-          type: "STRING",
-          description: "Nama penerima / bank tujuan yang terbaca di struk (misal 'BRI a.n. Arief Yuandi').",
-        },
-        tanggal_transfer_terbaca: {
-          type: "STRING",
-          description: "Tanggal & jam transfer yang terbaca di struk.",
-        },
-        nomor_referensi: {
-          type: "STRING",
-          description: "Nomor referensi / ID transaksi di struk jika ada.",
-        },
-        ringkasan_struk: {
-          type: "STRING",
-          description: "Ringkasan singkat hasil pemeriksaan visual bukti bayar (misal apakah nominal & tujuan sesuai, atau gambar buram/tidak terlihat).",
-        },
-      },
     },
   },
 ];
@@ -305,66 +257,6 @@ async function saveChatHistory(senderKey, history) {
     });
   } catch (error) {
     console.error("Gagal menyimpan riwayat chat Redis:", error.message);
-  }
-}
-
-async function clearChatHistory(senderKey) {
-  FALLBACK_MEMORY.delete(senderKey);
-  const redis = getRedisConfig();
-  if (!redis) return;
-  try {
-    await fetch(`${redis.url}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${redis.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([["DEL", senderKey]]),
-      signal: AbortSignal.timeout(4000),
-    });
-  } catch (error) {
-    console.error("Gagal menghapus riwayat chat Redis:", error.message);
-  }
-}
-
-async function isAdminInGuestTestMode() {
-  const redis = getRedisConfig();
-  if (redis) {
-    try {
-      const response = await fetch(`${redis.url}/get/${encodeURIComponent(ADMIN_TEST_MODE_KEY)}`, {
-        headers: { Authorization: `Bearer ${redis.token}` },
-        signal: AbortSignal.timeout(4000),
-      });
-      if (response.ok) {
-        const data = await response.json();
-        return data && data.result === "1";
-      }
-    } catch (error) {
-      console.error("Gagal membaca mode simulasi tamu Redis:", error.message);
-    }
-  }
-  return Date.now() < fallbackAdminTestModeUntil;
-}
-
-async function setAdminGuestTestMode(enabled) {
-  fallbackAdminTestModeUntil = enabled ? Date.now() + ADMIN_TEST_MODE_TTL_SECONDS * 1000 : 0;
-  const redis = getRedisConfig();
-  if (!redis) return;
-  try {
-    const command = enabled
-      ? ["SET", ADMIN_TEST_MODE_KEY, "1", "EX", ADMIN_TEST_MODE_TTL_SECONDS]
-      : ["DEL", ADMIN_TEST_MODE_KEY];
-    await fetch(`${redis.url}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${redis.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([command]),
-      signal: AbortSignal.timeout(4000),
-    });
-  } catch (error) {
-    console.error("Gagal mengubah mode simulasi tamu Redis:", error.message);
   }
 }
 
@@ -639,7 +531,6 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     `9. Jika tamu meminta foto kamar atau ingin melihat kondisi penginapan, JANGAN menjanjikan pengiriman file gambar lewat chat (karena keterbatasan sistem WA). Langsung berikan link galeri ${GALLERY_URL} yang langsung membuka bagian foto kamar di website, disertai penjelasan singkat & ramah mengenai isi galeri dan fasilitasnya (kamar tidur ber-AC dengan tempat tidur nyaman, tampak depan rapi dengan teras & parkir luas, kamar mandi dalam yang bersih, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall).`,
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
-    "12. Jika tamu mengirim foto/lampiran bukti pembayaran atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, nama/bank penerima, tanggal/jam, dan nomor referensi lalu bandingkan dengan total tagihan resmi; (b) SELALU panggil tool `laporkan_bukti_bayar` agar laporan lengkap langsung diteruskan ke Bang Arief untuk dicek di mutasi rekening BRI; (c) JANGAN pernah menyatakan kamar sudah terkunci/lunas sebelum Bang Arief memverifikasi mutasi — sampaikan dengan ramah bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief, serta begitu terverifikasi Haifa akan segera mengabari bahwa *kamarnya sudah aman*; (d) Jika gambar tidak diteruskan/tidak terbaca (`image_readable: false`), tetap laporkan ke Bang Arief lewat `laporkan_bukti_bayar` dan persilakan tamu sekalian meneruskan fotonya ke Bang Arief di *085787387758* agar verifikasi lebih cepat.",
     extraLines,
     firstTurnLines,
     staffLines,
@@ -647,7 +538,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
   ].join("\n");
 }
 
-async function callGemini(contents, systemInstruction, tools, timeoutMs = 10000) {
+async function callGemini(contents, systemInstruction, tools) {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -667,7 +558,7 @@ async function callGemini(contents, systemInstruction, tools, timeoutMs = 10000)
         maxOutputTokens: 650,
       },
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(10000),
   });
 
   if (!response.ok) {
@@ -744,66 +635,6 @@ async function executeToolCall(call, context) {
       room_count: check.room_count,
       nights: check.nights,
       total_formatted: check.total_formatted,
-    };
-  }
-
-  if (call.name === "laporkan_bukti_bayar") {
-    const existingDeals = await loadPendingDeals();
-    const matchedDeal = existingDeals.find((item) => item.no_wa === context.senderPhone) || null;
-
-    let checkIn = String(args.check_in || (matchedDeal && matchedDeal.checkIn) || "").trim();
-    let checkOut = String(args.check_out || (matchedDeal && matchedDeal.checkOut) || "").trim();
-    let roomCount = Number(args.jumlah_kamar || (matchedDeal && matchedDeal.roomCount) || 1);
-    let checkInLabel = (matchedDeal && matchedDeal.checkInLabel) || "";
-    let checkOutLabel = (matchedDeal && matchedDeal.checkOutLabel) || "";
-    let nights = (matchedDeal && matchedDeal.nights) || 0;
-    let totalFormatted = (matchedDeal && matchedDeal.totalFormatted) || "";
-
-    if (checkIn && checkOut) {
-      const quote = checkAvailabilityAndQuote(
-        context.snapshot.recordMap,
-        checkIn,
-        checkOut,
-        roomCount,
-      );
-      if (quote.ok) {
-        checkIn = quote.check_in;
-        checkOut = quote.check_out;
-        checkInLabel = quote.check_in_label;
-        checkOutLabel = quote.check_out_label;
-        roomCount = quote.room_count;
-        nights = quote.nights;
-        totalFormatted = quote.total_formatted || totalFormatted;
-      }
-    }
-
-    const guestName = String(
-      args.nama_tamu
-      || (matchedDeal && matchedDeal.nama)
-      || context.senderName
-      || "",
-    ).trim();
-
-    return {
-      ok: true,
-      reported_to_admin: true,
-      locked: false,
-      image_readable: Boolean(context.mediaInlineData),
-      media_url: (context.media && context.media.url) || "",
-      nama: guestName,
-      no_wa: context.senderPhone,
-      check_in: checkIn,
-      check_out: checkOut,
-      check_in_label: checkInLabel,
-      check_out_label: checkOutLabel,
-      room_count: roomCount,
-      nights,
-      total_formatted: totalFormatted,
-      nominal_terbaca: String(args.nominal_terbaca || "").trim(),
-      bank_tujuan_terbaca: String(args.bank_tujuan_terbaca || "").trim(),
-      tanggal_transfer_terbaca: String(args.tanggal_transfer_terbaca || "").trim(),
-      nomor_referensi: String(args.nomor_referensi || "").trim(),
-      ringkasan_struk: String(args.ringkasan_struk || "").trim(),
     };
   }
 
@@ -968,59 +799,11 @@ const SLOW_OR_ERROR_GUEST_REPLY = [
   "Kamu juga bisa cek ketersediaan kamar & foto di https://kalenderhasa.vercel.app/ — terima kasih!",
 ].join("\n");
 
-const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
-
-function extractIncomingMedia(payload) {
-  const candidates = [payload.url, payload.file, payload.media, payload.image, payload.attachment];
-  let url = "";
-  for (const candidate of candidates) {
-    const clean = String(candidate || "").trim();
-    if (/^https?:\/\//i.test(clean)) {
-      url = clean;
-      break;
-    }
-  }
-  const filename = String(payload.filename || "").trim();
-  const type = String(payload.type || payload.mimetype || payload.mime || "").trim().toLowerCase();
-  const hasMedia = Boolean(url || filename || /(image|photo|jpeg|jpg|png|webp|pdf|document)/.test(type));
-  return { hasMedia, url, filename, type };
-}
-
-async function fetchMediaAsInlineData(mediaUrl) {
-  if (!mediaUrl || !/^https?:\/\//i.test(mediaUrl)) return null;
-  try {
-    const response = await fetch(mediaUrl, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return null;
-    const rawMime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    const isSupported = rawMime.startsWith("image/") || rawMime === "application/pdf";
-    if (!isSupported) return null;
-    const contentLength = Number(response.headers.get("content-length") || 0);
-    if (contentLength > MAX_MEDIA_BYTES) return null;
-    const arrayBuffer = await response.arrayBuffer();
-    if (!arrayBuffer || arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_MEDIA_BYTES) return null;
-    return {
-      mimeType: rawMime,
-      data: Buffer.from(arrayBuffer).toString("base64"),
-    };
-  } catch (error) {
-    console.error("Gagal mengunduh lampiran media dari webhook:", error.message);
-    return null;
-  }
-}
-
-async function generateHaifaReply(
-  userMessage,
-  senderPhone,
-  senderName,
-  { isAdmin = false, isMimi = false, media = null } = {},
-) {
+async function generateHaifaReply(userMessage, senderPhone, senderName, { isAdmin = false, isMimi = false } = {}) {
   const fallbackReply = SLOW_OR_ERROR_GUEST_REPLY;
 
   if (!process.env.GEMINI_API_KEY) {
-    return { replyText: fallbackReply, dealInfo: null, paymentProofInfo: null };
+    return { replyText: fallbackReply, dealInfo: null };
   }
 
   const todayKey = getSingkawangTodayKey();
@@ -1028,7 +811,6 @@ async function generateHaifaReply(
   const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
   const history = await loadChatHistory(historyKey);
   const isFirstMessage = history.length === 0;
-  const mediaInlineData = media && media.url ? await fetchMediaAsInlineData(media.url) : null;
   const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, {
     isAdmin,
     isMimi,
@@ -1038,32 +820,24 @@ async function generateHaifaReply(
     ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
     : (isMimi ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS] : TOOL_DECLARATIONS);
 
-  const mediaNote = media && media.hasMedia
-    ? (mediaInlineData
-      ? "\n[Lampiran gambar/dokumen berhasil dimuat — periksa isinya dengan teliti. Jika ini bukti transfer/pembayaran, panggil tool laporkan_bukti_bayar.]"
-      : "\n[Tamu mengirim lampiran gambar/file, namun URL gambar tidak dapat diunduh otomatis oleh sistem. Jika tamu mengirim bukti bayar, tetap panggil laporkan_bukti_bayar dengan catatan bahwa gambar tidak terbaca otomatis.]")
-    : "";
-  const userTurnText = `${senderName ? `[Nama kontak WA: ${senderName}]\n` : ""}${userMessage}${mediaNote}`;
-  const userParts = mediaInlineData
-    ? [{ text: userTurnText }, { inlineData: mediaInlineData }]
-    : [{ text: userTurnText }];
+  const userTurnText = senderName
+    ? `[Nama kontak WA: ${senderName}]\n${userMessage}`
+    : userMessage;
 
   const contents = [
     ...history.map((turn) => ({
       role: turn.role,
       parts: [{ text: turn.text }],
     })),
-    { role: "user", parts: userParts },
+    { role: "user", parts: [{ text: userTurnText }] },
   ];
 
   let finalText = "";
   let dealInfo = null;
-  let paymentProofInfo = null;
   const looksLikeDealMessage = /\b(memesan|pesan kamar|booking|book|deal|fix|jadi pesan|siap bayar|mau bayar|transfer|lunas|konfirmasi pemesanan)\b/i.test(userMessage);
-  const geminiTimeoutMs = mediaInlineData ? 14000 : 10000;
 
   for (let round = 0; round < 3; round += 1) {
-    const result = await callGemini(contents, systemInstruction, activeTools, geminiTimeoutMs);
+    const result = await callGemini(contents, systemInstruction, activeTools);
     const candidate = result && result.candidates && result.candidates[0];
     const parts = (candidate && candidate.content && candidate.content.parts) || [];
 
@@ -1082,41 +856,13 @@ async function generateHaifaReply(
     for (const call of functionCalls) {
       let toolOutput;
       try {
-        toolOutput = await executeToolCall(call, {
-          snapshot,
-          senderPhone,
-          senderName,
-          isAdmin,
-          isMimi,
-          media,
-          mediaInlineData,
-        });
+        toolOutput = await executeToolCall(call, { snapshot, senderPhone, senderName, isAdmin, isMimi });
       } catch (error) {
         console.error(`Gagal menjalankan tool ${call.name}:`, error);
         toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
       }
 
-      if (call.name === "laporkan_bukti_bayar" && toolOutput && toolOutput.reported_to_admin) {
-        paymentProofInfo = {
-          kind: "payment_proof",
-          nama: toolOutput.nama || senderName || "",
-          no_wa: senderPhone,
-          checkIn: toolOutput.check_in || "",
-          checkOut: toolOutput.check_out || "",
-          checkInLabel: toolOutput.check_in_label || "",
-          checkOutLabel: toolOutput.check_out_label || "",
-          roomCount: toolOutput.room_count || 1,
-          nights: toolOutput.nights || 1,
-          totalFormatted: toolOutput.total_formatted || "",
-          nominalTerbaca: toolOutput.nominal_terbaca || "",
-          bankTujuanTerbaca: toolOutput.bank_tujuan_terbaca || "",
-          tanggalTransferTerbaca: toolOutput.tanggal_transfer_terbaca || "",
-          nomorReferensi: toolOutput.nomor_referensi || "",
-          ringkasanStruk: toolOutput.ringkasan_struk || "",
-          mediaUrl: toolOutput.media_url || "",
-          imageReadable: Boolean(toolOutput.image_readable),
-        };
-      } else if (call.name === "catat_pesanan_pending" && toolOutput && toolOutput.saved) {
+      if (call.name === "catat_pesanan_pending" && toolOutput && toolOutput.saved) {
         dealInfo = {
           kind: "pending_saved",
           nama: toolOutput.nama || senderName || "",
@@ -1166,7 +912,7 @@ async function generateHaifaReply(
     { role: "user", text: userMessage },
     { role: "model", text: reply },
   ]);
-  return { replyText: reply, dealInfo, paymentProofInfo };
+  return { replyText: reply, dealInfo };
 }
 
 async function sendFonnteMessage(target, message) {
@@ -1207,74 +953,30 @@ async function notifyAdminAboutChat({
   incomingText,
   replyText = "",
   dealInfo = null,
-  paymentProofInfo = null,
   errorMessage = "",
-  isSimulatedGuest = false,
 }) {
   const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
-  if (!adminPhone || (senderPhone === adminPhone && !isSimulatedGuest)) return;
+  if (!adminPhone || senderPhone === adminPhone) return;
 
-  const simTag = isSimulatedGuest ? " [SIMULASI TAMU]" : "";
   const guestLabel = senderName ? `${senderName} (${senderPhone})` : senderPhone;
   let lines;
 
   if (errorMessage) {
     lines = [
-      `*[ALERT Haifa · ERROR${simTag}]*`,
+      "*[ALERT Haifa · ERROR]*",
       "Ada chat masuk namun gagal diproses otomatis:",
       `• Tamu: ${guestLabel}`,
       `• Pesan: "${truncateForNotice(incomingText, 240)}"`,
       `• Error: ${truncateForNotice(errorMessage, 220)}`,
       `• Balas manual: https://wa.me/${senderPhone}`,
     ];
-  } else if (paymentProofInfo) {
-    const hasDates = Boolean(paymentProofInfo.checkIn && paymentProofInfo.checkOut);
-    if (hasDates) {
-      await recordPendingDealForAdmin({
-        kind: "payment_proof",
-        nama: paymentProofInfo.nama || senderName || "",
-        no_wa: senderPhone,
-        checkIn: paymentProofInfo.checkIn,
-        checkOut: paymentProofInfo.checkOut,
-        checkInLabel: paymentProofInfo.checkInLabel,
-        checkOutLabel: paymentProofInfo.checkOutLabel,
-        roomCount: paymentProofInfo.roomCount || 1,
-        nights: paymentProofInfo.nights || 1,
-        totalFormatted: paymentProofInfo.totalFormatted || "",
-      });
-    }
-    lines = [
-      `*[BUKTI BAYAR MASUK · Cek Mutasi BRI${simTag}]*`,
-      `• Tamu: ${paymentProofInfo.nama ? `${paymentProofInfo.nama} (${senderPhone})` : guestLabel}`,
-      ...(hasDates
-        ? [
-          `• Check-in: ${paymentProofInfo.checkInLabel}`,
-          `• Check-out: ${paymentProofInfo.checkOutLabel}`,
-          `• Pesanan: ${paymentProofInfo.roomCount} kamar · ${paymentProofInfo.nights} malam${paymentProofInfo.totalFormatted ? ` (Tagihan resmi: ${paymentProofInfo.totalFormatted})` : ""}`,
-        ]
-        : ["• Jadwal menginap: belum tercantum di chat terakhir (cek chat tamu)"]),
-      ...(paymentProofInfo.nominalTerbaca ? [`• Nominal terbaca: *${paymentProofInfo.nominalTerbaca}*`] : []),
-      ...(paymentProofInfo.bankTujuanTerbaca ? [`• Tujuan terbaca: ${paymentProofInfo.bankTujuanTerbaca}`] : []),
-      ...(paymentProofInfo.tanggalTransferTerbaca ? [`• Waktu transfer: ${paymentProofInfo.tanggalTransferTerbaca}`] : []),
-      ...(paymentProofInfo.nomorReferensi ? [`• No. Referensi: ${paymentProofInfo.nomorReferensi}`] : []),
-      ...(paymentProofInfo.ringkasanStruk ? [`• Catatan Haifa: ${paymentProofInfo.ringkasanStruk}`] : []),
-      ...(!paymentProofInfo.imageReadable
-        ? ["• Lampiran: gambar tidak terbaca otomatis dari gateway (cek langsung di WA Haifa atau minta tamu teruskan fotonya)."]
-        : []),
-      ...(paymentProofInfo.mediaUrl ? [`• Link bukti: ${paymentProofInfo.mediaUrl}`] : []),
-      `• Hubungi tamu: https://wa.me/${senderPhone}`,
-      "",
-      hasDates
-        ? "Silakan cek mutasi rekening BRI dulu ya Bang. Jika uang sudah masuk, balas *kunci* (atau *kunci Deenaya* / *kunci Almaheera*) untuk langsung mengunci kamar & mengabari tamu."
-        : "Silakan cek mutasi rekening BRI dulu ya Bang, lalu balas perintah kunci beserta tanggalnya (misal: *kunci kamar tgl ... a.n. ...*).",
-    ];
   } else if (dealInfo) {
     if (dealInfo.checkIn && dealInfo.checkOut) {
       await recordPendingDealForAdmin(dealInfo);
     }
     const header = dealInfo.kind === "pending_saved"
-      ? `*[DEAL · PESANAN TERCATAT DI PENDING_BOOKING${simTag}]*`
-      : `*[DEAL · TAMU SIAP PESAN / KONFIRMASI${simTag}]*`;
+      ? "*[DEAL · PESANAN TERCATAT DI PENDING_BOOKING]*"
+      : "*[DEAL · TAMU SIAP PESAN / KONFIRMASI]*";
     lines = [
       header,
       `• Tamu: ${dealInfo.nama ? `${dealInfo.nama} (${senderPhone})` : guestLabel}`,
@@ -1287,7 +989,6 @@ async function notifyAdminAboutChat({
       "Balas *kunci* (atau *kunci Deenaya* / *kunci Almaheera*) untuk langsung mengunci kamar ini di kalender.",
     ];
   } else {
-    if (isSimulatedGuest) return;
     const cooldownKey = `penginapan-hasa:wa-admin-notified:${senderPhone}`;
     const shouldNotify = await acquireAtomicLock(cooldownKey, ADMIN_NOTIFY_COOLDOWN_SECONDS);
     if (!shouldNotify) return;
@@ -1423,12 +1124,10 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, ignored: true });
   }
 
-  const rawText = String(payload.message || payload.pesan || payload.text || "").trim().slice(0, 1200);
-  const incomingMedia = extractIncomingMedia(payload);
-  if (!rawText && !incomingMedia.hasMedia) {
+  const incomingText = String(payload.message || payload.pesan || payload.text || "").trim().slice(0, 1200);
+  if (!incomingText) {
     return response.status(200).json({ ok: true, ignored: true, reason: "empty_message" });
   }
-  const incomingText = rawText || "[Tamu mengirim gambar/lampiran bukti pembayaran tanpa teks]";
 
   const senderPhone = normalizePhone(rawSender);
   const devicePhone = normalizePhone(payload.device);
@@ -1440,7 +1139,7 @@ module.exports = async function handler(request, response) {
   const messageId = String(payload.id || payload.message_id || payload.msgid || "").trim();
   const dedupFingerprint = messageId
     ? `id:${messageId}`
-    : `msg:${senderPhone}:${hashText(`${incomingText.toLowerCase()}|${incomingMedia.url || incomingMedia.filename}`)}`;
+    : `msg:${senderPhone}:${hashText(incomingText.toLowerCase())}`;
   const dedupKey = `penginapan-hasa:wa-dedup:${dedupFingerprint}`;
   const isFreshMessage = await acquireAtomicLock(dedupKey, DEDUP_TTL_SECONDS);
   if (!isFreshMessage) {
@@ -1466,36 +1165,7 @@ module.exports = async function handler(request, response) {
       return response.status(200).json({ ok: true, ignored: true, reason: "self_echo" });
     }
 
-    if (isAdminSender && /^\/?(?:tes\s+tamu|mode\s+tamu)$/i.test(rawText)) {
-      await setAdminGuestTestMode(true);
-      await clearChatHistory(historyKey);
-      await sendFonnteMessage(
-        senderPhone,
-        [
-          "*[Mode Simulasi Tamu AKTIF · 30 menit]*",
-          "Sekarang chat dari HP Bang Arief akan diperlakukan seperti *tamu biasa* (riwayat chat sudah di-reset bersih).",
-          "Bang Arief bisa tes pesan pembuka, tanya kamar, sampai kirim foto bukti transfer!",
-          "",
-          "Ketik *mode admin* atau */keluar* kapan saja untuk kembali ke mode Bang Arief.",
-        ].join("\n"),
-      );
-      return response.status(200).json({ ok: true, replied: true, test_mode: true });
-    }
-
-    if (isAdminSender && /^\/?(?:mode\s+admin|keluar|selesai\s+tes)$/i.test(rawText)) {
-      await setAdminGuestTestMode(false);
-      await clearChatHistory(historyKey);
-      await sendFonnteMessage(
-        senderPhone,
-        "*[Mode Admin AKTIF kembali]*\nHalo Bang Arief! Nomor kamu sudah kembali normal sebagai admin (bisa kunci/hapus kamar lagi).",
-      );
-      return response.status(200).json({ ok: true, replied: true, test_mode: false });
-    }
-
-    const isSimulatedGuest = isAdminSender ? await isAdminInGuestTestMode() : false;
-    const effectiveIsAdmin = isAdminSender && !isSimulatedGuest;
-
-    if (effectiveIsAdmin) {
+    if (isAdminSender) {
       const quickLockReply = await tryQuickAdminLock(incomingText, payload);
       if (quickLockReply) {
         await sendFonnteMessage(senderPhone, quickLockReply);
@@ -1503,22 +1173,13 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    const { replyText, dealInfo, paymentProofInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
-      isAdmin: effectiveIsAdmin,
+    const { replyText, dealInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
+      isAdmin: isAdminSender,
       isMimi: isMimiSender,
-      media: incomingMedia,
     });
     await sendFonnteMessage(senderPhone, replyText);
-    await notifyAdminAboutChat({
-      senderPhone,
-      senderName,
-      incomingText,
-      replyText,
-      dealInfo,
-      paymentProofInfo,
-      isSimulatedGuest,
-    });
-    return response.status(200).json({ ok: true, replied: true, simulated_guest: isSimulatedGuest });
+    await notifyAdminAboutChat({ senderPhone, senderName, incomingText, replyText, dealInfo });
+    return response.status(200).json({ ok: true, replied: true });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
     if (!isAdminSender) {
