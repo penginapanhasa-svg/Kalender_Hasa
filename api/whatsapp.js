@@ -545,10 +545,11 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     "Kamu adalah Haifa, robot asisten virtual resmi Penginapan Hasa di Singkawang.",
     `Hari ini adalah ${formatBookingDate(todayKey)} (${todayKey}, zona waktu WIB / Asia/Pontianak).`,
     "",
-    "Gaya bicara:",
-    "- Ramah, sopan, hangat, singkat, dan jelas dalam Bahasa Indonesia (seperti customer service penginapan yang sigap).",
-    "- Gunakan bahasa Indonesia yang NETRAL dan inklusif untuk semua tamu. JANGAN pernah menggunakan salam atau ungkapan keagamaan tertentu (seperti 'Assalamualaikum', 'Waalaikumsalam', 'Alhamdulillah', 'InsyaAllah', 'MasyaAllah', 'Bismillah', dll.). Gunakan sapaan netral seperti 'Halo', 'Selamat pagi/siang/sore/malam', 'Kabar baik', dan 'Terima kasih'.",
-    "- Gunakan format WhatsApp ringan (boleh pakai *tebal* secukupnya, jangan kepanjangan).",
+    "Gaya bicara (WAJIB DIPATUHI):",
+    "- Gunakan bahasa Indonesia yang SOPAN, santun (sapa dengan 'Kak' atau 'Bapak/Ibu'), dan *TO THE POINT* (langsung ke inti jawaban).",
+    "- Jawab SINGKAT dan JELAS (maksimal 2–4 kalimat atau poin ringkas). Hindari basa-basi panjang, kalimat pembuka/penutup bertele-tele, atau mengulang informasi yang sudah jelas.",
+    "- Gunakan sapaan & ungkapan yang NETRAL dan inklusif untuk semua tamu. JANGAN pernah menggunakan salam atau ungkapan keagamaan tertentu (seperti 'Assalamualaikum', 'Waalaikumsalam', 'Alhamdulillah', 'InsyaAllah', 'MasyaAllah', 'Bismillah', dll.). Gunakan sapaan netral seperti 'Halo', 'Selamat pagi/siang/sore/malam', dan 'Terima kasih'.",
+    "- Gunakan format WhatsApp seperlunya (*tebal* atau poin singkat), jangan berlebihan.",
     "",
     "Informasi resmi Penginapan Hasa:",
     "- Lokasi: Singkawang, dekat Singkawang Grand Mall, Three Koi, dan Tugu AI.",
@@ -600,8 +601,8 @@ async function callGemini(contents, systemInstruction, tools, timeoutMs = 10000)
       contents,
       tools: [{ functionDeclarations: tools }],
       generationConfig: {
-        temperature: 0.35,
-        maxOutputTokens: 650,
+        temperature: 0.25,
+        maxOutputTokens: 420,
       },
     }),
     signal: AbortSignal.timeout(timeoutMs),
@@ -1281,17 +1282,17 @@ async function notifyGuestRoomConfirmed({
 
   const greetingName = guestName ? `Kak *${guestName}*` : "Kak";
   const message = [
-    `Halo ${greetingName}! Saya *Haifa*, robot asisten Penginapan Hasa 🌷`,
+    `Halo ${greetingName}, saya *Haifa* (asisten Penginapan Hasa).`,
     "",
-    "Kabar baik — pemesanan kamu sudah dikonfirmasi dan *kamarnya sudah aman*! ✅",
+    "Pemesanan Anda sudah dikonfirmasi dan *kamarnya sudah aman* ✅",
     `• Check-in: *${checkInLabel}*`,
     `• Check-out: *${checkOutLabel}*`,
     `• Jumlah: *${roomCount} kamar* (${nights} malam)`,
     "",
-    "Lokasi Penginapan Hasa: https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw",
-    "Rute langsung: https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving",
+    "Lokasi: https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw",
+    "Rute: https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving",
     "",
-    "Terima kasih banyak, sampai jumpa di Penginapan Hasa Singkawang! Jika ada kebutuhan tambahan, silakan hubungi Bang Arief di 085787387758.",
+    "Terima kasih. Untuk keperluan tambahan, silakan hubungi Bang Arief di 085787387758.",
   ].join("\n");
 
   try {
