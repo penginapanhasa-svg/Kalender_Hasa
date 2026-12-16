@@ -632,6 +632,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     `- Website cek kamar & harga: ${SITE_BASE_URL}/`,
     `- Link langsung foto kamar (Galeri): ${GALLERY_URL}`,
     "- Fasilitas: Kamar ber-AC, parkir luas, tempat tidur nyaman, kamar mandi dalam yang bersih. PENTING: TIDAK ada TV (jangan pernah sebut ada TV).",
+    "- Jam Check-out standar: pukul *12.00 WIB*. Jika tamu yang menginap hari ini menanyakan tambahan waktu (late check-out), cek ketersediaan hari ini dengan `cek_kamar_dan_harga` terlebih dahulu: jika penuh/ada tamu lain check-in hari ini, sampaikan dengan sopan bahwa waktu check-out jam 12.00 WIB karena staf perlu membersihkan dan menyiapkan kamar untuk tamu lain; jika masih tersedia/kosong, persilakan konfirmasi tambahan waktunya ke Bang Arief di *085787387758*.",
     "- Tarif estimasi (selalu gunakan tool `cek_kamar_dan_harga` untuk menghitung angka pasti, jangan hitung manual di luar tool):",
     "  • Harian (1–2 malam, di luar 24 Des–4 Jan): Rp150.000/malam (Minggu–Jumat), Rp180.000/malam khusus malam Sabtu & H-1 hari libur nasional 2027.",
     "  • 3–7 malam: Rp125.000/malam.",

@@ -3,6 +3,10 @@
     {
       "path": "/api/daily-mimi",
       "schedule": "5 2 * * *"
+    },
+    {
+      "path": "/api/daily-checkout-guests",
+      "schedule": "5 3 * * *"
     }
   ]
 }

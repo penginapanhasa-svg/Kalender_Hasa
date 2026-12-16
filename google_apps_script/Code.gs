@@ -41,22 +41,83 @@ function formatCellDate(value) {
   return String(value || "").trim();
 }
 
-function readBookings(spreadsheet) {
+function buildGuestPhoneLookup(spreadsheet) {
+  const byName = {};
+  const byId = {};
+
+  const tamuSheet = findSheetCaseInsensitive(spreadsheet, TAMU_SHEET_NAME);
+  if (tamuSheet && tamuSheet.getLastRow() >= 2) {
+    const lastCol = tamuSheet.getLastColumn();
+    const rawHeaders = tamuSheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    const idCol = findColumnByAliases(rawHeaders, ["id", "id_tamu", "tamu_id"]);
+    const nameCol = findColumnByAliases(rawHeaders, ["tamu", "nama_tamu", "nama", "nama_lengkap", "name", "pelanggan"]);
+    const phoneCol = findColumnByAliases(rawHeaders, [
+      "nomor_wa",
+      "no_wa",
+      "no_hp",
+      "nomor_hp",
+      "whatsapp",
+      "wa",
+      "hp",
+      "telepon",
+      "no_telepon",
+      "no_telp",
+      "telp",
+      "kontak",
+    ]);
+    if (phoneCol !== -1) {
+      const values = tamuSheet.getRange(2, 1, tamuSheet.getLastRow() - 1, lastCol).getValues();
+      for (let i = 0; i < values.length; i += 1) {
+        const phone = String(values[i][phoneCol] || "").trim();
+        if (!phone) continue;
+        const nameKey = nameCol === -1 ? "" : String(values[i][nameCol] || "").trim().toLowerCase();
+        const idKey = idCol === -1 ? "" : String(values[i][idCol] || "").trim().toLowerCase();
+        if (nameKey && !byName[nameKey]) byName[nameKey] = phone;
+        if (idKey && !byId[idKey]) byId[idKey] = phone;
+      }
+    }
+  }
+
+  const pendingSheet = spreadsheet.getSheetByName(PENDING_SHEET_NAME);
+  if (pendingSheet && pendingSheet.getLastRow() >= 2) {
+    const pendingValues = pendingSheet.getDataRange().getValues();
+    const pHeaders = pendingValues[0];
+    const pNameCol = findColumnByAliases(pHeaders, ["nama_tamu", "tamu", "nama"]);
+    const pPhoneCol = findColumnByAliases(pHeaders, ["no_whatsapp", "nomor_wa", "no_wa", "no_hp"]);
+    if (pNameCol !== -1 && pPhoneCol !== -1) {
+      for (let i = pendingValues.length - 1; i >= 1; i -= 1) {
+        const nameKey = String(pendingValues[i][pNameCol] || "").trim().toLowerCase();
+        const phone = String(pendingValues[i][pPhoneCol] || "").trim();
+        if (nameKey && phone && !byName[nameKey]) {
+          byName[nameKey] = phone;
+        }
+      }
+    }
+  }
+
+  return { byName, byId };
+}
+
+function readBookings(spreadsheet, includeGuests) {
   const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
   if (!sheet) return [];
 
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) return [];
 
-  const headers = values[0].map((header) => String(header || "").trim());
-  const lowerHeaders = headers.map((h) => h.toLowerCase());
-  const labelCol = lowerHeaders.indexOf("label_kalender") !== -1
-    ? lowerHeaders.indexOf("label_kalender")
-    : lowerHeaders.indexOf("label_kalendar");
-  const roomCol = lowerHeaders.indexOf("kamar");
-  const checkInCol = lowerHeaders.indexOf("check_in");
-  const checkOutCol = lowerHeaders.indexOf("check_out");
+  const headers = values[0];
+  const labelCol = findColumnByAliases(headers, ["label_kalender", "label_kalendar"]);
+  const roomCol = findColumnByAliases(headers, ["kamar"]);
+  const checkInCol = findColumnByAliases(headers, ["check_in", "checkin"]);
+  const checkOutCol = findColumnByAliases(headers, ["check_out", "checkout"]);
   if (checkInCol === -1 || checkOutCol === -1) return [];
+
+  const idTamuCol = includeGuests ? findColumnByAliases(headers, ["id_tamu", "tamu_id"]) : -1;
+  const namaCol = includeGuests ? findColumnByAliases(headers, ["tamu", "nama_tamu", "nama", "nama_lengkap", "name", "pelanggan"]) : -1;
+  const hpCol = includeGuests
+    ? findColumnByAliases(headers, ["nomor_wa", "no_wa", "no_hp", "nomor_hp", "no_telepon", "no_telp", "telepon", "telp", "hp", "whatsapp", "wa"])
+    : -1;
+  const phoneLookup = includeGuests ? buildGuestPhoneLookup(spreadsheet) : null;
 
   const bookings = [];
   for (let index = 1; index < values.length; index += 1) {
@@ -72,7 +133,22 @@ function readBookings(spreadsheet) {
     const checkOut = formatCellDate(row[checkOutCol]);
     if (!checkIn || !checkOut) continue;
 
-    bookings.push({ room, checkIn, checkOut });
+    const item = { room, checkIn, checkOut };
+    if (includeGuests) {
+      const guestName = namaCol === -1 ? "" : String(row[namaCol] || "").trim();
+      const guestId = idTamuCol === -1 ? "" : String(row[idTamuCol] || "").trim();
+      let guestPhone = hpCol === -1 ? "" : String(row[hpCol] || "").trim();
+      if (!guestPhone && phoneLookup) {
+        if (guestId && phoneLookup.byId[guestId.toLowerCase()]) {
+          guestPhone = phoneLookup.byId[guestId.toLowerCase()];
+        } else if (guestName && phoneLookup.byName[guestName.toLowerCase()]) {
+          guestPhone = phoneLookup.byName[guestName.toLowerCase()];
+        }
+      }
+      item.guestName = guestName;
+      item.guestPhone = guestPhone;
+    }
+    bookings.push(item);
   }
   return bookings;
 }
@@ -556,9 +632,10 @@ function doGet(e) {
 
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const includeGuests = Boolean(e && e.parameter && e.parameter.include_guests === "1");
     const responsePayload = {
       ok: true,
-      bookings: readBookings(spreadsheet),
+      bookings: readBookings(spreadsheet, includeGuests),
       info: readBotInfo(spreadsheet),
     };
     if (e && e.parameter && e.parameter.include_pending === "1") {
