@@ -11,6 +11,8 @@ const {
   lockRoomsInSheet,
   deleteBookingInSheet,
   fetchPendingBookingsFromSheet,
+  verifyBrimoPaymentAndLock,
+  fetchRecentBrimoMutations,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -102,7 +104,7 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: "laporkan_bukti_bayar",
-    description: "Mengirimkan laporan & bukti pembayaran dari tamu ke Bang Arief untuk dicek mutasi BRI secara manual dan disiapkan untuk kunci cepat dengan 1 kata 'kunci'. Panggil tool ini setiap kali tamu mengirim bukti transfer/pembayaran atau mengabarkan sudah bayar. Tool ini TIDAK mengunci kamar secara otomatis.",
+    description: "Mengecek mutasi dana masuk dari email resmi Notification BRI (BankBRI@bri.co.id) di Gmail Bang Arief untuk memverifikasi pembayaran lunas; jika nominal cocok & belum terpakai maka kamar langsung dikunci otomatis. Jika belum ditemukan di Gmail (misal notif terlambat), laporan tetap diteruskan ke Bang Arief untuk dicek manual. Panggil tool ini setiap kali tamu mengirim bukti transfer/pembayaran atau mengabarkan sudah transfer/minta dicek pembayarannya.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -189,6 +191,14 @@ const ADMIN_TOOL_DECLARATIONS = [
   {
     name: "lihat_pending_booking",
     description: "KHUSUS ADMIN (Bang Arief): Melihat daftar pesanan terbaru yang tercatat di tab Pending_Booking Google Sheets.",
+    parameters: {
+      type: "OBJECT",
+      properties: {},
+    },
+  },
+  {
+    name: "cek_mutasi_brimo",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat daftar notifikasi dana masuk terbaru dari BankBRI@bri.co.id di Gmail beserta status apakah sudah dipakai mengunci kamar atau belum.",
     parameters: {
       type: "OBJECT",
       properties: {},
@@ -589,6 +599,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
       "- Jika Bang Arief memerintahkan mengunci kamar (misal: 'kunci kamar tgl 20-22 Des a.n. Budi', 'kunci Deenaya besok', atau 'kunci 2 kamar ...'), segera panggil tool `kunci_kamar` untuk menulis langsung ke tab `Booking` Google Sheets.",
       "- Jika Bang Arief memerintahkan menghapus / membatalkan booking (misal: 'hapus booking Deenaya tgl 13 Des', 'hapus pesanan Hayfa', atau 'buka kunci kamar tgl 20 Des'), panggil tool `hapus_kunci_kamar`. Jika ditemukan lebih dari 1 data yang cocok dan Bang Arief belum menyebut kamar spesifik atau 'hapus keduanya', tampilkan daftar yang cocok (ID, kamar, nama, tanggal) dan minta konfirmasi dulu.",
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
+      "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
     ].join("\n")
     : "";
@@ -652,7 +663,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     `9. Jika tamu meminta foto kamar atau ingin melihat kondisi penginapan, JANGAN menjanjikan pengiriman file gambar lewat chat (karena keterbatasan sistem WA). Langsung berikan link galeri ${GALLERY_URL} yang langsung membuka bagian foto kamar di website, disertai penjelasan singkat & ramah mengenai isi galeri dan fasilitasnya (kamar tidur ber-AC dengan tempat tidur nyaman, tampak depan rapi dengan teras & parkir luas, kamar mandi dalam yang bersih, tanpa TV, serta lokasi strategis dekat Singkawang Grand Mall).`,
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
-    "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi lalu bandingkan dengan total tagihan resmi; (b) SELALU panggil tool `laporkan_bukti_bayar` agar bukti bayar & laporannya langsung dikirim ke Bang Arief untuk dicek mutasi secara manual; (c) JANGAN pernah menyatakan kamar sudah terkunci/lunas sebelum Bang Arief mengecek mutasi — sampaikan dengan ramah bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief, nanti setelah Bang Arief cek mutasi dan kunci kamar, Haifa akan langsung kabari kalau *kamarnya sudah aman*; (d) Jika gambar tidak terbaca otomatis dari gateway (`image_readable: false`), tetap panggil `laporkan_bukti_bayar` dan minta tamu sekalian kirim fotonya ke Bang Arief di *085787387758* agar cepat dicek.",
+    "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi; (b) SELALU panggil tool `laporkan_bukti_bayar` (sertakan check_in, check_out, jumlah_kamar, dan nama_tamu jika sudah diketahui dari chat!) agar sistem otomatis mengecek email resmi `BankBRI@bri.co.id` di Gmail Bang Arief; (c) Jika hasil tool `verified_via_brimo_gmail: true` dan `locked: true`, barulah nyatakan dengan sopan bahwa pembayaran sudah terverifikasi dan *kamarnya sudah aman* ✅ (jangan sebut nama kamar internal Almaheera/Deenaya), lalu sertakan link Google Maps (`https://maps.app.goo.gl/FYN7L38pHGVxDKum6?g_st=aw`) & rute (`https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving`); (d) Jika hasil tool `locked: false` (belum ada mutasi cocok di Gmail atau masih perlu dicek manual), JANGAN katakan kamar sudah aman/terkunci — sampaikan dengan sopan bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief (`085787387758`) untuk dicek manual.",
     extraLines,
     firstTurnLines,
     staffLines,
@@ -771,6 +782,7 @@ async function executeToolCall(call, context) {
     let checkOutLabel = (matchedDeal && matchedDeal.checkOutLabel) || "";
     let nights = (matchedDeal && matchedDeal.nights) || 0;
     let totalFormatted = (matchedDeal && matchedDeal.totalFormatted) || "";
+    let totalIdr = 0;
 
     if (checkIn && checkOut) {
       const quote = checkAvailabilityAndQuote(
@@ -787,6 +799,7 @@ async function executeToolCall(call, context) {
         roomCount = quote.room_count;
         nights = quote.nights;
         totalFormatted = quote.total_formatted || totalFormatted;
+        totalIdr = Number(quote.total_idr || 0);
       }
     }
 
@@ -797,10 +810,56 @@ async function executeToolCall(call, context) {
       || "",
     ).trim();
 
+    let brimoResult = null;
+    if (checkIn && checkOut && totalIdr > 0 && roomCount >= 1 && roomCount <= 2) {
+      const availability = findAvailableRoomsForStay(
+        context.snapshot.recordMap,
+        checkIn,
+        checkOut,
+      );
+      if (availability.ok && availability.availableRooms.length >= roomCount) {
+        const roomsToLock = availability.availableRooms.slice(0, roomCount);
+        try {
+          brimoResult = await verifyBrimoPaymentAndLock({
+            expected_amount_idr: totalIdr,
+            rooms: roomsToLock,
+            check_in: checkIn,
+            check_out: checkOut,
+            nama: guestName,
+            no_wa: context.senderPhone,
+            catatan: "Lunas (Auto-verifikasi Gmail BRImo)",
+          });
+        } catch (brimoError) {
+          console.error("Gagal mengecek mutasi BRImo Gmail:", brimoError.message);
+          brimoResult = { ok: false, verified: false, locked: false, error: brimoError.message };
+        }
+      } else if (availability.ok && availability.availableRooms.length < roomCount) {
+        brimoResult = {
+          ok: true,
+          verified: false,
+          locked: false,
+          reason: "Kamar pada tanggal tersebut sudah penuh saat pengecekan akhir.",
+        };
+      }
+    }
+
+    if (brimoResult && brimoResult.verified && brimoResult.locked) {
+      const remainingDeals = existingDeals.filter((item) => !(
+        item.no_wa === context.senderPhone
+        && item.checkIn === checkIn
+        && item.checkOut === checkOut
+      ));
+      await savePendingDeals(remainingDeals);
+    }
+
     return {
       ok: true,
       reported_to_admin: true,
-      locked: false,
+      verified_via_brimo_gmail: Boolean(brimoResult && brimoResult.verified),
+      locked: Boolean(brimoResult && brimoResult.locked),
+      locked_rooms: (brimoResult && brimoResult.locked_rooms) || [],
+      brimo_match: (brimoResult && brimoResult.match) || null,
+      brimo_reason: (brimoResult && (brimoResult.error || brimoResult.reason)) || "",
       image_readable: Boolean(context.mediaInlineData),
       media_url: (context.media && context.media.url) || "",
       nama: guestName,
@@ -850,6 +909,13 @@ async function executeToolCall(call, context) {
       return { ok: false, error: "Akses ditolak: hanya Bang Arief yang dapat melihat pending booking." };
     }
     return fetchPendingBookingsFromSheet();
+  }
+
+  if (call.name === "cek_mutasi_brimo") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief yang dapat melihat mutasi BRImo." };
+    }
+    return fetchRecentBrimoMutations();
   }
 
   if (call.name === "hapus_kunci_kamar") {
@@ -1112,6 +1178,11 @@ async function generateHaifaReply(
       if (call.name === "laporkan_bukti_bayar" && toolOutput && toolOutput.reported_to_admin) {
         paymentProofInfo = {
           kind: "payment_proof",
+          verifiedViaBrimoGmail: Boolean(toolOutput.verified_via_brimo_gmail),
+          locked: Boolean(toolOutput.locked),
+          lockedRooms: Array.isArray(toolOutput.locked_rooms) ? toolOutput.locked_rooms : [],
+          brimoMatch: toolOutput.brimo_match || null,
+          brimoReason: toolOutput.brimo_reason || "",
           nama: toolOutput.nama || senderName || "",
           no_wa: senderPhone,
           checkIn: toolOutput.check_in || "",
@@ -1242,6 +1313,30 @@ async function notifyAdminAboutChat({
       `• Error: ${truncateForNotice(errorMessage, 220)}`,
       `• Balas manual: https://wa.me/${senderPhone}`,
     ];
+  } else if (paymentProofInfo && paymentProofInfo.verifiedViaBrimoGmail && paymentProofInfo.locked) {
+    const matchInfo = paymentProofInfo.brimoMatch || {};
+    lines = [
+      "*[AUTO-TERKUNCI ✅ · Mutasi BRImo Gmail Cocok]*",
+      `• Kamar terkunci: *${(paymentProofInfo.lockedRooms || []).join(" & ")}*`,
+      `• Tamu: ${paymentProofInfo.nama ? `${paymentProofInfo.nama} (${senderPhone})` : guestLabel}`,
+      `• Check-in: *${paymentProofInfo.checkInLabel}*`,
+      `• Check-out: *${paymentProofInfo.checkOutLabel}*`,
+      `• Tagihan: ${paymentProofInfo.totalFormatted} (${paymentProofInfo.roomCount} kamar · ${paymentProofInfo.nights} malam)`,
+      ...(matchInfo.transferTimeText ? [`• Waktu mutasi BRI: ${matchInfo.transferTimeText}`] : []),
+      ...(matchInfo.ket ? [`• Ket. BRI: ${matchInfo.ket}`] : []),
+      `• Hubungi tamu: https://wa.me/${senderPhone}`,
+    ];
+  } else if (paymentProofInfo && paymentProofInfo.verifiedViaBrimoGmail && !paymentProofInfo.locked) {
+    const matchInfo = paymentProofInfo.brimoMatch || {};
+    lines = [
+      "*[ALERT · MUTASI BRIMO COCOK TAPI GAGAL KUNCI]*",
+      `• Tamu: ${paymentProofInfo.nama ? `${paymentProofInfo.nama} (${senderPhone})` : guestLabel}`,
+      `• Jadwal: ${paymentProofInfo.checkInLabel} – ${paymentProofInfo.checkOutLabel} (${paymentProofInfo.roomCount} kamar)`,
+      ...(matchInfo.transferTimeText ? [`• Waktu mutasi BRI: ${matchInfo.transferTimeText}`] : []),
+      ...(matchInfo.ket ? [`• Ket. BRI: ${matchInfo.ket}`] : []),
+      `• Alasan: ${paymentProofInfo.brimoReason || "Perlu dicek Bang Arief"}`,
+      `• Hubungi tamu: https://wa.me/${senderPhone}`,
+    ];
   } else if (paymentProofInfo) {
     const hasDates = Boolean(paymentProofInfo.checkIn && paymentProofInfo.checkOut);
     if (hasDates) {
@@ -1259,7 +1354,7 @@ async function notifyAdminAboutChat({
       });
     }
     lines = [
-      "*[BUKTI BAYAR MASUK · Cek Mutasi BRI]*",
+      "*[BUKTI BAYAR MASUK · Cek Mutasi BRI Manual]*",
       `• Tamu: ${paymentProofInfo.nama ? `${paymentProofInfo.nama} (${senderPhone})` : guestLabel}`,
       ...(hasDates
         ? [
@@ -1268,6 +1363,7 @@ async function notifyAdminAboutChat({
           `• Pesanan: ${paymentProofInfo.roomCount} kamar · ${paymentProofInfo.nights} malam${paymentProofInfo.totalFormatted ? ` (Tagihan resmi: ${paymentProofInfo.totalFormatted})` : ""}`,
         ]
         : ["• Jadwal menginap: belum tercantum di chat terakhir (cek chat tamu)"]),
+      ...(paymentProofInfo.brimoReason ? [`• Cek Gmail BRImo: ${paymentProofInfo.brimoReason}`] : []),
       ...(paymentProofInfo.nominalTerbaca ? [`• Nominal terbaca: *${paymentProofInfo.nominalTerbaca}*`] : []),
       ...(paymentProofInfo.bankTujuanTerbaca ? [`• Tujuan terbaca: ${paymentProofInfo.bankTujuanTerbaca}`] : []),
       ...(paymentProofInfo.tanggalTransferTerbaca ? [`• Waktu transfer: ${paymentProofInfo.tanggalTransferTerbaca}`] : []),

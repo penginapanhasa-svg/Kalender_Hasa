@@ -17,6 +17,8 @@ const BOOKING_SHEET_NAME = "Booking";
 const TAMU_SHEET_NAME = "Tamu";
 const PENDING_SHEET_NAME = "Pending_Booking";
 const INFO_SHEET_NAME = "Info_Bot";
+const MUTASI_SHEET_NAME = "Mutasi_BRI";
+const BRI_ACCOUNT_SUFFIX = "0509";
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
 const ROOM_BY_NUMBER = { "5": "Almaheera", "6": "Deenaya" };
 const NUMBER_BY_ROOM = { Almaheera: 5, Deenaya: 6 };
@@ -624,6 +626,221 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
   };
 }
 
+function getOrCreateMutasiSheet(spreadsheet) {
+  let sheet = spreadsheet.getSheetByName(MUTASI_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(MUTASI_SHEET_NAME);
+    const headers = [
+      "Waktu_Verifikasi",
+      "Email_ID",
+      "Waktu_Transfer_BRI",
+      "Nominal_IDR",
+      "Rekening_Tujuan",
+      "Keterangan_BRI",
+      "Nama_Tamu",
+      "No_WA",
+      "Check_in",
+      "Check_out",
+      "Kamar",
+      "Status",
+    ];
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getUsedBrimoEmailIds(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName(MUTASI_SHEET_NAME);
+  const used = {};
+  if (!sheet || sheet.getLastRow() < 2) return used;
+
+  const lastCol = sheet.getLastColumn();
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const emailIdCol = findColumnByAliases(headers, ["email_id", "message_id"]);
+  if (emailIdCol === -1) return used;
+
+  const colValues = sheet.getRange(2, emailIdCol + 1, sheet.getLastRow() - 1, 1).getValues();
+  for (let i = 0; i < colValues.length; i += 1) {
+    const id = String(colValues[i][0] || "").trim();
+    if (id) used[id] = true;
+  }
+  return used;
+}
+
+function parseBrimoIncomingMessage(message) {
+  const fromText = String(message.getFrom() || "").toLowerCase();
+  if (fromText.indexOf("bankbri@bri.co.id") === -1) return null;
+
+  const plainBody = String(message.getPlainBody() || "").replace(/\s+/g, " ").trim();
+  if (!plainBody || plainBody.toLowerCase().indexOf("keluar dari rekening") !== -1) return null;
+
+  const match = /Dana\s+Rp\s*([\d.]+)(?:,(\d{2}))?\s+masuk\s+ke\s+rekening\s+([^\s]+)\s+pada\s+(\d{2}\/\d{2}\/\d{2,4}\s+\d{2}:\d{2}:\d{2})\.?\s*(?:Ket\.?\s*:?\s*(.*))?/i.exec(plainBody);
+  if (!match) return null;
+
+  const amountIdr = Number(String(match[1] || "").replace(/\./g, ""));
+  if (!amountIdr || isNaN(amountIdr) || amountIdr <= 0) return null;
+
+  const accountMask = String(match[3] || "").trim();
+  if (BRI_ACCOUNT_SUFFIX && accountMask.slice(-BRI_ACCOUNT_SUFFIX.length) !== BRI_ACCOUNT_SUFFIX) {
+    return null;
+  }
+
+  let ket = String(match[5] || "").trim();
+  const stopIdx = ket.search(/JANGAN\s+MEMBERIKAN\s+DATA|Tips\s+untuk\s+terhindar/i);
+  if (stopIdx !== -1) ket = ket.slice(0, stopIdx).trim();
+
+  const receivedDate = message.getDate();
+  return {
+    messageId: message.getId(),
+    receivedMs: receivedDate.getTime(),
+    receivedAt: Utilities.formatDate(receivedDate, "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss"),
+    amountIdr,
+    accountMask,
+    transferTimeText: String(match[4] || "").trim(),
+    ket: ket.slice(0, 160),
+  };
+}
+
+function readRecentIncomingBrimoMutations(spreadsheet, maxDays) {
+  const days = Math.max(1, Math.min(7, Number(maxDays) || 2));
+  const usedIds = getUsedBrimoEmailIds(spreadsheet);
+  const query = 'from:BankBRI@bri.co.id "masuk ke rekening" newer_than:' + days + "d";
+  const threads = GmailApp.search(query, 0, 25);
+  const items = [];
+
+  for (let t = 0; t < threads.length; t += 1) {
+    const messages = threads[t].getMessages();
+    for (let m = 0; m < messages.length; m += 1) {
+      const parsed = parseBrimoIncomingMessage(messages[m]);
+      if (!parsed) continue;
+      parsed.alreadyUsed = Boolean(usedIds[parsed.messageId]);
+      items.push(parsed);
+    }
+  }
+
+  items.sort((a, b) => b.receivedMs - a.receivedMs);
+  return items;
+}
+
+function hasOverlappingRoomBooking(spreadsheet, roomName, checkInIso, checkOutIso) {
+  const bookings = readBookings(spreadsheet, false);
+  for (let i = 0; i < bookings.length; i += 1) {
+    const item = bookings[i];
+    if (item.room !== roomName) continue;
+    if (item.checkIn < checkOutIso && item.checkOut > checkInIso) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function verifyAndLockBrimo(spreadsheet, payload) {
+  const expectedAmountIdr = Number(payload.expected_amount_idr || 0);
+  if (!expectedAmountIdr || isNaN(expectedAmountIdr) || expectedAmountIdr <= 0) {
+    return { ok: false, verified: false, locked: false, error: "Nominal tagihan resmi belum tersedia." };
+  }
+
+  const checkInIso = String(payload.check_in || "").trim();
+  const checkOutIso = String(payload.check_out || "").trim();
+  const rooms = Array.isArray(payload.rooms) ? payload.rooms : [];
+  if (!checkInIso || !checkOutIso || rooms.length === 0) {
+    return { ok: false, verified: false, locked: false, error: "Data kamar atau tanggal menginap belum lengkap." };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const mutations = readRecentIncomingBrimoMutations(spreadsheet, 2);
+    const candidates = mutations.filter((item) => (
+      !item.alreadyUsed && item.amountIdr === expectedAmountIdr
+    ));
+
+    if (candidates.length === 0) {
+      return {
+        ok: true,
+        verified: false,
+        locked: false,
+        expected_amount_idr: expectedAmountIdr,
+        reason: "Belum ditemukan notifikasi dana masuk senilai tagihan dari BankBRI@bri.co.id dalam 2 hari terakhir.",
+        recent_unused_count: mutations.filter((item) => !item.alreadyUsed).length,
+      };
+    }
+
+    const nameTokens = String(payload.nama || "")
+      .toUpperCase()
+      .split(/\s+/)
+      .filter((token) => token.length >= 3);
+    let chosen = candidates[0];
+    if (nameTokens.length > 0) {
+      for (let i = 0; i < candidates.length; i += 1) {
+        const ketUpper = String(candidates[i].ket || "").toUpperCase();
+        if (nameTokens.some((token) => ketUpper.indexOf(token) !== -1)) {
+          chosen = candidates[i];
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < rooms.length; i += 1) {
+      if (hasOverlappingRoomBooking(spreadsheet, rooms[i], checkInIso, checkOutIso)) {
+        return {
+          ok: true,
+          verified: true,
+          locked: false,
+          match: chosen,
+          error: "Mutasi BRImo cocok, namun kamar tersebut baru saja terisi di kalender.",
+        };
+      }
+    }
+
+    const lockResult = lockRoomsInBookingSheet(spreadsheet, {
+      ...payload,
+      catatan: payload.catatan || ("Auto-terkunci via Gmail BRImo (" + chosen.transferTimeText + ")"),
+    });
+    if (!lockResult || !lockResult.ok) {
+      return {
+        ok: false,
+        verified: true,
+        locked: false,
+        match: chosen,
+        error: (lockResult && lockResult.error) || "Mutasi cocok namun gagal menulis ke tab Booking.",
+      };
+    }
+
+    const mutasiSheet = getOrCreateMutasiSheet(spreadsheet);
+    const verifiedAt = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
+    mutasiSheet.appendRow([
+      verifiedAt,
+      chosen.messageId,
+      chosen.transferTimeText,
+      chosen.amountIdr,
+      chosen.accountMask,
+      chosen.ket,
+      String(payload.nama || "").trim(),
+      String(payload.no_wa || "").trim(),
+      checkInIso,
+      checkOutIso,
+      (lockResult.locked_rooms || []).join(" & "),
+      "Terkunci Otomatis",
+    ]);
+
+    return {
+      ok: true,
+      verified: true,
+      locked: true,
+      match: chosen,
+      locked_rooms: lockResult.locked_rooms,
+      ids: lockResult.ids,
+      tamu: lockResult.tamu,
+      rows: lockResult.rows,
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -640,6 +857,9 @@ function doGet(e) {
     };
     if (e && e.parameter && e.parameter.include_pending === "1") {
       responsePayload.pending = readPendingBookings(spreadsheet);
+    }
+    if (e && e.parameter && e.parameter.include_brimo === "1") {
+      responsePayload.brimo_mutations = readRecentIncomingBrimoMutations(spreadsheet, 3);
     }
     if (e && e.parameter && e.parameter.debug === "1") {
       const bookingSheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
@@ -668,6 +888,15 @@ function doPost(e) {
 
   if (!isAuthorized(payload.secret)) {
     return jsonResponse({ ok: false, error: "Secret tidak valid." });
+  }
+
+  if (payload.action === "verify_and_lock_brimo") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(verifyAndLockBrimo(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, verified: false, locked: false, error: String(error) });
+    }
   }
 
   if (payload.action === "lock_booking") {
