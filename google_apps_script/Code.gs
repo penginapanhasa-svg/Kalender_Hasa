@@ -19,6 +19,7 @@ const PENDING_SHEET_NAME = "Pending_Booking";
 const INFO_SHEET_NAME = "Info_Bot";
 const MUTASI_SHEET_NAME = "Mutasi_BRI";
 const BRI_ACCOUNT_SUFFIX = "0509";
+const TRUSTED_BRIMO_FORWARDER = "ariefyuandi6693@gmail.com";
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
 const ROOM_BY_NUMBER = { "5": "Almaheera", "6": "Deenaya" };
 const NUMBER_BY_ROOM = { Almaheera: 5, Deenaya: 6 };
@@ -671,10 +672,16 @@ function getUsedBrimoEmailIds(spreadsheet) {
 
 function parseBrimoIncomingMessage(message) {
   const fromText = String(message.getFrom() || "").toLowerCase();
-  if (fromText.indexOf("bankbri@bri.co.id") === -1) return null;
+  const isDirectBri = fromText.indexOf("bankbri@bri.co.id") !== -1;
+  const isTrustedForwarder = Boolean(TRUSTED_BRIMO_FORWARDER)
+    && fromText.indexOf(TRUSTED_BRIMO_FORWARDER.toLowerCase()) !== -1;
+  if (!isDirectBri && !isTrustedForwarder) return null;
 
   const plainBody = String(message.getPlainBody() || "").replace(/\s+/g, " ").trim();
   if (!plainBody || plainBody.toLowerCase().indexOf("keluar dari rekening") !== -1) return null;
+  if (!isDirectBri && plainBody.toLowerCase().indexOf("bankbri@bri.co.id") === -1 && plainBody.toLowerCase().indexOf("sobat bri!") === -1) {
+    return null;
+  }
 
   const match = /Dana\s+Rp\s*([\d.]+)(?:,(\d{2}))?\s+masuk\s+ke\s+rekening\s+([^\s]+)\s+pada\s+(\d{2}\/\d{2}\/\d{2,4}\s+\d{2}:\d{2}:\d{2})\.?\s*(?:Ket\.?\s*:?\s*(.*))?/i.exec(plainBody);
   if (!match) return null;
@@ -706,7 +713,7 @@ function parseBrimoIncomingMessage(message) {
 function readRecentIncomingBrimoMutations(spreadsheet, maxDays) {
   const days = Math.max(1, Math.min(7, Number(maxDays) || 2));
   const usedIds = getUsedBrimoEmailIds(spreadsheet);
-  const query = 'from:BankBRI@bri.co.id "masuk ke rekening" newer_than:' + days + "d";
+  const query = '(from:BankBRI@bri.co.id OR from:' + TRUSTED_BRIMO_FORWARDER + ') "masuk ke rekening" newer_than:' + days + "d";
   const threads = GmailApp.search(query, 0, 25);
   const items = [];
 
