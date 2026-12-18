@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=37" />
+    <link rel="stylesheet" href="./styles.css?v=38" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=41" defer></script>
+    <script src="./app.js?v=42" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -72,7 +72,15 @@
 
         <div class="sidebar-section-label">NAVIGASI</div>
         <nav class="side-nav">
-          <a class="nav-link active" href="#cek-harga" aria-current="page">
+          <a class="nav-link active" href="#kalender" aria-current="page">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
+              <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
+              <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path>
+            </svg>
+            <span>Ketersediaan</span>
+          </a>
+          <a class="nav-link" href="#cek-harga">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="7"></circle>
               <path d="m20 20-3.8-3.8"></path>
@@ -93,14 +101,6 @@
               <path d="m20.5 15.5-4.8-4.5-6.2 6"></path>
             </svg>
             <span>Galeri kamar</span>
-          </a>
-          <a class="nav-link" href="#kalender">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
-              <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
-              <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path>
-            </svg>
-            <span>Ketersediaan</span>
           </a>
         </nav>
 
@@ -153,6 +153,65 @@
               target="_blank"
               rel="noopener noreferrer"
             >Chat Haifa sekarang</a>
+          </section>
+
+          <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan kamar">
+            <div class="calendar-card">
+              <div class="calendar-toolbar">
+                <div>
+                  <div class="section-badge">KALENDER KETERSEDIAAN</div>
+                  <h2 id="month-label">Memuat kalender…</h2>
+                </div>
+                <div class="month-controls" aria-label="Pilih bulan">
+                  <button class="icon-button" id="previous-month" type="button" aria-label="Bulan sebelumnya">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"></path></svg>
+                  </button>
+                  <button class="today-button" id="current-month" type="button">Hari ini</button>
+                  <button class="icon-button" id="next-month" type="button" aria-label="Bulan berikutnya">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5"></path></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="calendar-meta">
+                <p class="calendar-help" id="calendar-help">Ketuk tanggal <strong>check-in</strong> di kalender, lalu ketuk tanggal <strong>check-out</strong> untuk langsung cek harga &amp; pesan.</p>
+                <div class="calendar-legend" aria-label="Keterangan status kamar">
+                  <span class="calendar-legend-item is-available"><span class="day-badge-dot" aria-hidden="true"></span>Tersedia</span>
+                  <span class="calendar-legend-item is-full"><span class="day-badge-dot" aria-hidden="true"></span>Penuh</span>
+                </div>
+              </div>
+              <div class="calendar-frame">
+                <div class="weekday-row" aria-hidden="true">
+                  <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span class="is-weekend">Sab</span><span class="is-weekend">Min</span>
+                </div>
+                <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
+              </div>
+
+              <div class="calendar-quick-bar" id="calendar-quick-bar" aria-live="polite" hidden>
+                <div class="calendar-quick-info">
+                  <span class="calendar-quick-dates" id="calendar-quick-dates">—</span>
+                  <strong class="calendar-quick-price" id="calendar-quick-price">—</strong>
+                </div>
+                <div class="calendar-quick-actions">
+                  <label class="calendar-quick-rooms" for="calendar-room-count">
+                    <span class="sr-only">Jumlah kamar</span>
+                    <select id="calendar-room-count" aria-label="Jumlah kamar dari kalender">
+                      <option value="1">1 kamar</option>
+                      <option value="2">2 kamar</option>
+                    </select>
+                  </label>
+                  <button class="calendar-reset-button" id="calendar-reset-dates" type="button">Reset</button>
+                  <a
+                    class="whatsapp-button calendar-quick-whatsapp"
+                    id="calendar-quick-whatsapp"
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    hidden
+                  >Konfirmasi via WhatsApp</a>
+                </div>
+              </div>
+            </div>
           </section>
 
           <section class="page-intro" aria-labelledby="page-title">
@@ -410,40 +469,6 @@
             </div>
           </section>
 
-          <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan kamar">
-            <div class="calendar-card">
-              <div class="calendar-toolbar">
-                <div>
-                  <div class="section-badge">KALENDER KETERSEDIAAN</div>
-                  <h2 id="month-label">Memuat kalender…</h2>
-                </div>
-                <div class="month-controls" aria-label="Pilih bulan">
-                  <button class="icon-button" id="previous-month" type="button" aria-label="Bulan sebelumnya">
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"></path></svg>
-                  </button>
-                  <button class="today-button" id="current-month" type="button">Hari ini</button>
-                  <button class="icon-button" id="next-month" type="button" aria-label="Bulan berikutnya">
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5"></path></svg>
-                  </button>
-                </div>
-              </div>
-
-              <div class="calendar-meta">
-                <p class="calendar-help">Ketuk tanggal pada kalender untuk mengisi check-in otomatis. Check-out dapat disesuaikan pada formulir di atas.</p>
-                <div class="calendar-legend" aria-label="Keterangan status kamar">
-                  <span class="calendar-legend-item is-available"><span class="day-badge-dot" aria-hidden="true"></span>Tersedia</span>
-                  <span class="calendar-legend-item is-full"><span class="day-badge-dot" aria-hidden="true"></span>Penuh</span>
-                </div>
-              </div>
-              <div class="calendar-frame">
-                <div class="weekday-row" aria-hidden="true">
-                  <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span class="is-weekend">Sab</span><span class="is-weekend">Min</span>
-                </div>
-                <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
-              </div>
-            </div>
-          </section>
-
           <div class="load-state" id="load-state" role="status" hidden></div>
           <footer class="page-footer">
             <span>Data ketersediaan kamar diperbarui otomatis secara berkala.</span>
@@ -497,7 +522,7 @@
           </button>
         </div>
         <p class="mascot-message" id="mascot-message">
-          Hai! Aku Haifa~ Pilih tanggal check-in dan check-out di sini untuk cek kamar &amp; estimasi harga ya!
+          Hai! Aku Haifa~ Ketuk tanggal check-in &amp; check-out langsung di kalender atas untuk cek harga ya!
         </p>
       </div>
 
