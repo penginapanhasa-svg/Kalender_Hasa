@@ -1405,12 +1405,23 @@ async function generateHaifaReply(
   return { replyText: reply, dealInfo, paymentProofInfo };
 }
 
-async function sendFonnteMessage(target, message, mediaUrl = "") {
-  const token = String(process.env.FONNTE_TOKEN || "").trim();
-  if (!token) {
-    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
+async function syncFonnteGroups(token) {
+  try {
+    const response = await fetch("https://api.fonnte.com/fetch-group", {
+      method: "POST",
+      headers: { Authorization: token },
+      signal: AbortSignal.timeout(10000),
+    });
+    const data = await response.json().catch(() => ({}));
+    console.info("Fonnte fetch-group:", { ok: response.ok, status: data && data.status, reason: data && data.reason });
+    return data;
+  } catch (error) {
+    console.error("Gagal sinkronisasi daftar grup Fonnte:", error.message);
+    return null;
   }
+}
 
+async function sendFonnteMessageOnce(token, target, message, mediaUrl = "") {
   const body = new URLSearchParams();
   body.set("target", target);
   body.set("message", message);
@@ -1433,6 +1444,30 @@ async function sendFonnteMessage(target, message, mediaUrl = "") {
     throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
   }
   return response.json().catch(() => ({}));
+}
+
+async function sendFonnteMessage(target, message, mediaUrl = "") {
+  const token = String(process.env.FONNTE_TOKEN || "").trim();
+  if (!token) {
+    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
+  }
+
+  let result = await sendFonnteMessageOnce(token, target, message, mediaUrl);
+  if (
+    result
+    && result.status === false
+    && String(target || "").endsWith("@g.us")
+    && /group|invalid/i.test(String(result.reason || ""))
+  ) {
+    await syncFonnteGroups(token);
+    result = await sendFonnteMessageOnce(token, target, message, mediaUrl);
+  }
+
+  if (result && result.status === false) {
+    const reason = String(result.reason || result.detail || "ditolak oleh Fonnte").trim();
+    throw new Error(`Fonnte menolak pengiriman ke ${target}: ${reason}`);
+  }
+  return result;
 }
 
 function truncateForNotice(text, maxLength = 260) {
@@ -1715,6 +1750,16 @@ module.exports = async function handler(request, response) {
   const senderPhone = isGroup ? normalizePhone(rawMember) : normalizePhone(rawSender);
   const replyTarget = isGroup ? rawSender : senderPhone;
   const senderName = String(payload.name || payload.pushname || "").trim();
+
+  if (isGroup) {
+    console.info("Webhook grup masuk:", {
+      rawSender,
+      rawMember,
+      isgroup: payload.isgroup,
+      senderName,
+      textPreview: rawText.slice(0, 80),
+    });
+  }
 
   if (!replyTarget || (isGroup && !replyTarget.endsWith("@g.us")) || (!isGroup && !senderPhone)) {
     return response.status(200).json({ ok: true, ignored: true, reason: "invalid_sender" });
