@@ -27,9 +27,12 @@ const SENDER_LOCK_TTL_SECONDS = 15;
 const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
 const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
 const PENDING_DEALS_TTL_SECONDS = 86400;
+const STAFF_GROUPS_KEY = "penginapan-hasa:wa-staff-groups";
+const STAFF_GROUP_ERROR_REPLY = "Maaf, Haifa sedang terkendala mengakses data jadwal sebentar. Coba tanyakan lagi beberapa saat ya 🙏";
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
 let fallbackPendingDeals = [];
+let fallbackStaffGroups = [];
 
 const TOOL_DECLARATIONS = [
   {
@@ -424,9 +427,112 @@ async function recordPendingDealForAdmin(deal) {
   await savePendingDeals(filtered);
 }
 
-async function tryQuickAdminLock(incomingText, payload) {
+async function loadRegisteredStaffGroups() {
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(STAFF_GROUPS_KEY)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && typeof data.result === "string") {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) return parsed.filter((id) => String(id).endsWith("@g.us"));
+        }
+      }
+    } catch (error) {
+      console.error("Gagal membaca daftar grup staf Redis:", error.message);
+    }
+  }
+  return fallbackStaffGroups;
+}
+
+async function saveRegisteredStaffGroups(groups) {
+  const unique = Array.from(
+    new Set(groups.map((item) => String(item || "").trim()).filter((id) => id.endsWith("@g.us"))),
+  );
+  fallbackStaffGroups = unique;
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", STAFF_GROUPS_KEY, JSON.stringify(unique)],
+      ]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal menyimpan daftar grup staf Redis:", error.message);
+  }
+}
+
+async function registerStaffGroup(groupId) {
+  const existing = await loadRegisteredStaffGroups();
+  if (existing.includes(groupId)) return existing;
+  const updated = [...existing, groupId];
+  await saveRegisteredStaffGroups(updated);
+  return updated;
+}
+
+async function unregisterStaffGroup(groupId) {
+  const existing = await loadRegisteredStaffGroups();
+  const updated = existing.filter((id) => id !== groupId);
+  await saveRegisteredStaffGroups(updated);
+  return updated;
+}
+
+function extractConfiguredStaffGroupIds(extraInfo = []) {
+  const ids = new Set();
+  const envRaw = String(process.env.STAFF_GROUP_IDS || process.env.STAFF_GROUP_ID || "").trim();
+  for (const token of envRaw.split(/[\s,;]+/)) {
+    if (token.endsWith("@g.us")) ids.add(token);
+  }
+  for (const item of extraInfo || []) {
+    const topic = String(item.topic || "").toLowerCase();
+    const value = String(item.value || "");
+    if (!/(grup|group|staf|staff)/i.test(topic) && !value.includes("@g.us")) continue;
+    const matches = value.match(/[0-9A-Za-z_-]+@g\.us/g) || [];
+    for (const groupId of matches) {
+      ids.add(groupId);
+    }
+  }
+  return Array.from(ids);
+}
+
+function isMessageMentioningHaifa(text, devicePhone = "") {
+  const clean = String(text || "");
+  if (/\b(?:haifa|hayfa|haipa|haypa)\b/i.test(clean)) return true;
+  if (devicePhone && clean.includes(`@${devicePhone}`)) return true;
+  if (clean.includes("@628980398712") || clean.includes("@8980398712")) return true;
+  return false;
+}
+
+function stripHaifaMention(text, devicePhone = "") {
+  let clean = String(text || "").trim();
+  if (devicePhone) {
+    clean = clean.replace(new RegExp(`^@${devicePhone}[\\s,:\\-]*`, "i"), "");
+  }
+  const patterns = [
+    /^(?:@(?:haifa|hayfa|haipa|haypa)\b|(?:haifa|hayfa|haipa|haypa)\b)[\s,:\-]*/i,
+    /^@\d{8,16}[\s,:\-]*/,
+  ];
+  for (const pattern of patterns) {
+    clean = clean.replace(pattern, "");
+  }
+  return clean.trim();
+}
+
+async function tryQuickAdminLock(incomingText, payload, devicePhone = "") {
+  const stripped = stripHaifaMention(incomingText, devicePhone);
   const match = /^(?:(?:ok|oke|ya|siap)\s+)?kunci(?:\s+kamar)?(?:\s+(almaheera|deenaya|a|d))?$/i.exec(
-    String(incomingText || "").trim(),
+    stripped,
   );
   if (!match) return null;
 
@@ -570,16 +676,28 @@ function formatCopyableBankAccountReply(replyText, extraInfo) {
   return output.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi = false, isFirstMessage = false } = {}) {
+function buildSystemInstruction(
+  todayKey,
+  extraInfo,
+  {
+    isAdmin = false,
+    isMimi = false,
+    isStaffGroup = false,
+    isFirstMessage = false,
+    senderName = "",
+  } = {},
+) {
   const envBankNumber = String(process.env.BRI_ACCOUNT_NUMBER || process.env.BANK_ACCOUNT_NUMBER || "").replace(/\D/g, "");
   const envBankOwner = String(process.env.BRI_ACCOUNT_NAME || process.env.BANK_ACCOUNT_NAME || "").trim();
   const envBankLine = envBankNumber
     ? `- Rekening BRI Penginapan Hasa: Bank BRI \`\`\`${envBankNumber}\`\`\`${envBankOwner ? ` a.n. ${envBankOwner}` : ""}`
     : "";
-  const formattedExtraItems = (extraInfo || []).map((item) => {
-    const valueFormatted = formatCopyableBankAccountReply(item.value, [item]);
-    return `- ${item.topic}: ${valueFormatted}`;
-  });
+  const formattedExtraItems = (extraInfo || [])
+    .filter((item) => !(item && String(item.value || "").includes("@g.us")))
+    .map((item) => {
+      const valueFormatted = formatCopyableBankAccountReply(item.value, [item]);
+      return `- ${item.topic}: ${valueFormatted}`;
+    });
   const infoLines = [...formattedExtraItems, ...(envBankLine ? [envBankLine] : [])];
   const extraLines = infoLines.length > 0
     ? [
@@ -594,6 +712,9 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
       "",
       "=== MODE ADMIN AKTIF (PENGIRIM ADALAH BANG ARIEF / PEMILIK PENGINAPAN HASA) ===",
       "- Pengirim pesan ini adalah *Bang Arief* (pemilik Penginapan Hasa, 085787387758).",
+      ...(isStaffGroup
+        ? ["- Pesan ini dikirim di *Grup Staf internal*; jawab ringkas, sopan, dan langsung ke intinya."]
+        : []),
       "- Khusus untuk Bang Arief, kamu BOLEH menyebutkan nama kamar internal (`Almaheera` / `Deenaya`) dan sisa jumlah kamar.",
       "- Jika Bang Arief menanyakan jadwal check-in / check-out hari ini atau tanggal tertentu, panggil tool `cek_jadwal_checkin_checkout`.",
       "- Jika Bang Arief memerintahkan mengunci kamar (misal: 'kunci kamar tgl 20-22 Des a.n. Budi', 'kunci Deenaya besok', atau 'kunci 2 kamar ...'), segera panggil tool `kunci_kamar` untuk menulis langsung ke tab `Booking` Google Sheets.",
@@ -604,21 +725,27 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
     ].join("\n")
     : "";
 
-  const staffLines = (isMimi && !isAdmin)
+  const staffLines = ((isMimi || isStaffGroup) && !isAdmin)
     ? [
       "",
-      "=== MODE STAF AKTIF (PENGIRIM ADALAH KAK MIMI / TIM PENGINAPAN HASA) ===",
-      "- Pengirim pesan ini adalah *Kak Mimi* (tim operasional Penginapan Hasa).",
-      "- Sapa dengan ramah dan penuh hormat sebagai *Kak Mimi* (tanpa salam keagamaan).",
-      "- Khusus untuk Kak Mimi, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*) saat menginformasikan jadwal *check-in* dan *check-out* hari ini maupun tanggal lain yang ditanyakan Kak Mimi.",
-      "- Setiap kali Kak Mimi bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat.",
-      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar Kak Mimi *bersiap-siap* menyambut tamu serta tetap cek air, listrik, dan memastikan WC dalam kondisi bersih.",
-      "- Jika Kak Mimi membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak Mimi, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏*",
-      "- JANGAN arahkan Kak Mimi ke alur pembayaran tamu atau pesan pembuka tamu. Jika Kak Mimi meminta mengubah/mengunci/menghapus jadwal booking, sampaikan dengan sopan bahwa perubahan jadwal hanya dilakukan melalui Bang Arief (085787387758).",
+      isStaffGroup
+        ? "=== MODE GRUP STAF AKTIF (TIM OPERASIONAL PENGINAPAN HASA) ==="
+        : "=== MODE STAF AKTIF (PENGIRIM ADALAH KAK MIMI / TIM PENGINAPAN HASA) ===",
+      isStaffGroup
+        ? `- Kamu sedang membalas di *Grup Staf internal Penginapan Hasa*. Pengirim pesan saat ini adalah ${senderName ? `*${senderName}*` : "anggota tim staf"} (bukan Bang Arief, bukan tamu).`
+        : "- Pengirim pesan ini adalah *Kak Mimi* (tim operasional Penginapan Hasa).",
+      isStaffGroup
+        ? `- Sapa dengan ramah (tanpa salam keagamaan)${senderName ? `, sebut nama *${senderName}* bila pas` : ""}, singkat, dan to the point.`
+        : "- Sapa dengan ramah dan penuh hormat sebagai *Kak Mimi* (tanpa salam keagamaan).",
+      "- Khusus untuk tim staf internal, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*), status kosong/terisi tiap kamar, serta jadwal *check-in* dan *check-out*.",
+      "- Setiap kali staf bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat. Jika menanyakan ketersediaan atau harga tanggal tertentu, gunakan `cek_kamar_dan_harga` atau `cek_tanggal_tersedia`.",
+      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar tim *bersiap-siap* menyambut tamu serta tetap cek air, listrik, dan memastikan WC dalam kondisi bersih.",
+      "- Jika staf membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏*",
+      "- BATASAN KEAMANAN PENTING: Jangan arahkan staf ke alur pembayaran tamu atau pesan pembuka tamu. Jika anggota grup staf selain Bang Arief meminta mengunci kamar, membuka kunci, atau menghapus/mengubah booking maupun mengecek mutasi BRImo, TOLAK DENGAN SOPAN dan sampaikan bahwa penguncian atau perubahan jadwal booking hanya boleh dilakukan langsung oleh *Bang Arief* (085787387758).",
     ].join("\n")
     : "";
 
-  const firstTurnLines = (!isAdmin && !isMimi && isFirstMessage)
+  const firstTurnLines = (!isAdmin && !isMimi && !isStaffGroup && isFirstMessage)
     ? [
       "",
       "=== PESAN PEMBUKA (CHAT PERTAMA DARI TAMU INI) ===",
@@ -881,8 +1008,8 @@ async function executeToolCall(call, context) {
   }
 
   if (call.name === "cek_jadwal_checkin_checkout") {
-    if (!context.isAdmin && !context.isMimi) {
-      return { ok: false, error: "Akses ditolak: hanya Kak Mimi atau Bang Arief yang dapat melihat jadwal kamar detail." };
+    if (!context.isAdmin && !context.isMimi && !context.isStaffGroup) {
+      return { ok: false, error: "Akses ditolak: hanya tim staf atau Bang Arief yang dapat melihat jadwal kamar detail." };
     }
     const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(String(args.tanggal || "").trim())
       ? String(args.tanggal).trim()
@@ -1095,35 +1222,54 @@ async function generateHaifaReply(
   userMessage,
   senderPhone,
   senderName,
-  { isAdmin = false, isMimi = false, media = null } = {},
+  {
+    isAdmin = false,
+    isMimi = false,
+    isStaffGroup = false,
+    historyKey = "",
+    prefetchedSnapshot = null,
+    media = null,
+  } = {},
 ) {
-  const fallbackReply = SLOW_OR_ERROR_GUEST_REPLY;
+  const fallbackReply = isStaffGroup ? STAFF_GROUP_ERROR_REPLY : SLOW_OR_ERROR_GUEST_REPLY;
 
   if (!process.env.GEMINI_API_KEY) {
     return { replyText: fallbackReply, dealInfo: null, paymentProofInfo: null };
   }
 
   const todayKey = getSingkawangTodayKey();
-  const snapshot = await fetchDatabaseSnapshot();
-  const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
-  const history = await loadChatHistory(historyKey);
+  const snapshot = prefetchedSnapshot || await fetchDatabaseSnapshot();
+  const resolvedHistoryKey = historyKey || `penginapan-hasa:wa-chat:${senderPhone}`;
+  const history = await loadChatHistory(resolvedHistoryKey);
   const isFirstMessage = history.length === 0;
   const mediaInlineData = media && media.url ? await fetchMediaAsInlineData(media.url) : null;
   const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, {
     isAdmin,
     isMimi,
+    isStaffGroup,
     isFirstMessage,
+    senderName,
   });
-  const activeTools = isAdmin
-    ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
-    : (isMimi ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS] : TOOL_DECLARATIONS);
+  const staffGroupReadTools = TOOL_DECLARATIONS.filter(
+    (tool) => tool.name === "cek_kamar_dan_harga" || tool.name === "cek_tanggal_tersedia",
+  );
+  const activeTools = isStaffGroup
+    ? (isAdmin
+      ? [...staffGroupReadTools, ...STAFF_TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
+      : [...staffGroupReadTools, ...STAFF_TOOL_DECLARATIONS])
+    : (isAdmin
+      ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS, ...ADMIN_TOOL_DECLARATIONS]
+      : (isMimi ? [...TOOL_DECLARATIONS, ...STAFF_TOOL_DECLARATIONS] : TOOL_DECLARATIONS));
 
   const mediaNote = media && media.hasMedia
     ? (mediaInlineData
       ? "\n[Lampiran bukti bayar berhasil dimuat — periksa nominal, bank/nama penerima, tanggal, dan no referensi, lalu panggil tool laporkan_bukti_bayar.]"
       : "\n[Tamu mengirim lampiran gambar/file, namun URL gambar tidak diteruskan atau tidak dapat diunduh dari gateway. Jika ini bukti bayar, tetap panggil tool laporkan_bukti_bayar dengan catatan bahwa gambar tidak terbaca otomatis.]")
     : "";
-  const userTurnText = `${senderName ? `[Nama kontak WA: ${senderName}]\n` : ""}${userMessage}${mediaNote}`;
+  const senderPrefix = isStaffGroup
+    ? `[Pesan di Grup Staf dari: ${senderName || "Staf"}${senderPhone ? ` (${senderPhone})` : ""}${isAdmin ? " · ADMIN" : ""}]\n`
+    : (senderName ? `[Nama kontak WA: ${senderName}]\n` : "");
+  const userTurnText = `${senderPrefix}${userMessage}${mediaNote}`;
   const userParts = mediaInlineData
     ? [{ text: userTurnText }, { inlineData: mediaInlineData }]
     : [{ text: userTurnText }];
@@ -1168,6 +1314,7 @@ async function generateHaifaReply(
           senderName,
           isAdmin,
           isMimi,
+          isStaffGroup,
           media,
           mediaInlineData,
         });
@@ -1216,6 +1363,9 @@ async function generateHaifaReply(
         };
       } else if (
         !dealInfo
+        && !isAdmin
+        && !isMimi
+        && !isStaffGroup
         && call.name === "cek_kamar_dan_harga"
         && looksLikeDealMessage
         && toolOutput
@@ -1247,7 +1397,7 @@ async function generateHaifaReply(
 
   const rawReply = finalText || fallbackReply;
   const reply = formatCopyableBankAccountReply(rawReply, snapshot.extraInfo);
-  await saveChatHistory(historyKey, [
+  await saveChatHistory(resolvedHistoryKey, [
     ...history,
     { role: "user", text: userMessage },
     { role: "model", text: reply },
@@ -1429,6 +1579,18 @@ async function notifyAdminAboutChat({
   }
 }
 
+async function notifyAdminGroupNotice(cooldownKey, textLines) {
+  const adminPhone = getAdminPhone();
+  if (!adminPhone) return;
+  const shouldNotify = await acquireAtomicLock(cooldownKey, ADMIN_NOTIFY_COOLDOWN_SECONDS);
+  if (!shouldNotify) return;
+  try {
+    await sendFonnteMessage(adminPhone, textLines.join("\n"));
+  } catch (error) {
+    console.error("Gagal mengirim notifikasi grup ke admin:", error.message);
+  }
+}
+
 function formatIndonesianWaTarget(rawPhone) {
   const digits = normalizePhone(rawPhone);
   if (!digits) return "";
@@ -1539,7 +1701,7 @@ module.exports = async function handler(request, response) {
     || rawSender.endsWith("@g.us");
 
   const isFromMe = payload.fromMe === true || payload.fromMe === "true";
-  if (!rawSender || isGroup || rawSender === "status@broadcast" || isFromMe) {
+  if (!rawSender || rawSender === "status@broadcast" || isFromMe) {
     return response.status(200).json({ ok: true, ignored: true });
   }
 
@@ -1548,43 +1710,115 @@ module.exports = async function handler(request, response) {
   if (!rawText && !incomingMedia.hasMedia) {
     return response.status(200).json({ ok: true, ignored: true, reason: "empty_message" });
   }
-  const incomingText = rawText || "[Tamu mengirim gambar/lampiran bukti pembayaran tanpa teks]";
 
-  const senderPhone = normalizePhone(rawSender);
   const devicePhone = normalizePhone(payload.device);
+  const rawMember = String(payload.member || payload.participant || "").trim();
+  const senderPhone = isGroup ? normalizePhone(rawMember) : normalizePhone(rawSender);
+  const replyTarget = isGroup ? rawSender : senderPhone;
   const senderName = String(payload.name || payload.pushname || "").trim();
-  if (!senderPhone || (devicePhone && senderPhone === devicePhone)) {
-    return response.status(200).json({ ok: true, ignored: true, reason: "invalid_or_self_sender" });
+
+  if (!replyTarget || (isGroup && !replyTarget.endsWith("@g.us")) || (!isGroup && !senderPhone)) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "invalid_sender" });
+  }
+  if (devicePhone && senderPhone && senderPhone === devicePhone) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "self_sender" });
   }
 
+  if (isGroup && !isMessageMentioningHaifa(rawText, devicePhone)) {
+    return response.status(200).json({ ok: true, ignored: true, reason: "group_not_mentioned" });
+  }
+
+  const incomingText = rawText || "[Tamu mengirim gambar/lampiran bukti pembayaran tanpa teks]";
   const messageId = String(payload.inboxid || payload.message_id || payload.msgid || "").trim();
   const messageTimestamp = String(payload.timestamp || payload.time || "").trim();
   const hasUniqueSignal = Boolean(messageId || messageTimestamp);
   const dedupFingerprint = messageId
     ? `id:${messageId}`
-    : `msg:${senderPhone}:${hashText(`${messageTimestamp}|${incomingText.toLowerCase()}|${incomingMedia.url || incomingMedia.filename}`)}`;
+    : `msg:${replyTarget}:${senderPhone || "member"}:${hashText(`${messageTimestamp}|${incomingText.toLowerCase()}|${incomingMedia.url || incomingMedia.filename}`)}`;
   const dedupKey = `penginapan-hasa:wa-dedup:${dedupFingerprint}`;
   const dedupTtlSeconds = hasUniqueSignal ? DEDUP_TTL_SECONDS : 12;
   const isFreshMessage = await acquireAtomicLock(dedupKey, dedupTtlSeconds);
   if (!isFreshMessage) {
-    console.info("Lewati webhook duplikat:", { senderPhone, reason: "duplicate_message" });
+    console.info("Lewati webhook duplikat:", { replyTarget, senderPhone, reason: "duplicate_message" });
     return response.status(200).json({ ok: true, ignored: true, reason: "duplicate_message" });
   }
 
-  const senderLockKey = `penginapan-hasa:wa-lock:${senderPhone}`;
+  const senderLockKey = `penginapan-hasa:wa-lock:${isGroup ? `group:${replyTarget}` : senderPhone}`;
   const acquiredSenderLock = await acquireAtomicLock(senderLockKey, SENDER_LOCK_TTL_SECONDS);
   if (!acquiredSenderLock) {
-    console.info("Lewati webhook sementara pengirim sibuk:", { senderPhone, reason: "sender_busy" });
+    console.info("Lewati webhook sementara pengirim sibuk:", { replyTarget, senderPhone, reason: "sender_busy" });
     return response.status(200).json({ ok: true, ignored: true, reason: "sender_busy" });
   }
 
   const adminPhone = getAdminPhone();
   const mimiPhone = getMimiPhone();
-  const isAdminSender = Boolean(adminPhone && senderPhone === adminPhone);
-  const isMimiSender = Boolean(mimiPhone && senderPhone === mimiPhone);
+  const isAdminSender = Boolean(adminPhone && senderPhone && senderPhone === adminPhone);
+  const isMimiSender = Boolean(mimiPhone && senderPhone && senderPhone === mimiPhone);
 
   try {
-    const historyKey = `penginapan-hasa:wa-chat:${senderPhone}`;
+    let prefetchedSnapshot = null;
+    let isStaffGroup = false;
+
+    if (isGroup) {
+      const strippedCommand = stripHaifaMention(rawText, devicePhone).toLowerCase();
+      const registeredGroups = await loadRegisteredStaffGroups();
+      prefetchedSnapshot = await fetchDatabaseSnapshot();
+      const configuredGroups = extractConfiguredStaffGroupIds(prefetchedSnapshot.extraInfo);
+      const isAuthorizedGroup = registeredGroups.includes(replyTarget) || configuredGroups.includes(replyTarget);
+
+      if (isAdminSender && /^(?:cek\s+id\s+grup|id\s+grup)$/i.test(strippedCommand)) {
+        const statusText = isAuthorizedGroup ? "Sudah aktif sebagai Grup Staf ✅" : "Belum terdaftar sebagai Grup Staf";
+        await sendFonnteMessage(
+          replyTarget,
+          `ID Grup ini: \`\`\`${replyTarget}\`\`\`\nStatus: *${statusText}*\n\nUntuk mengaktifkan/menonaktifkan: ketik *haifa aktifkan grup* atau *haifa nonaktifkan grup*.`,
+        );
+        return response.status(200).json({ ok: true, replied: true, group_info: true });
+      }
+
+      if (isAdminSender && /^(?:aktifkan\s+grup(?:\s+staf)?|daftarkan\s+grup(?:\s+staf)?)$/i.test(strippedCommand)) {
+        await registerStaffGroup(replyTarget);
+        await sendFonnteMessage(
+          replyTarget,
+          "Siap Bang Arief ✅ Grup ini sudah aktif sebagai *Grup Staf Penginapan Hasa*. Semua anggota staf bisa memanggil *Haifa* untuk cek jadwal check-in/out & ketersediaan kamar (kunci/hapus kamar tetap khusus Bang Arief).",
+        );
+        return response.status(200).json({ ok: true, replied: true, group_registered: true });
+      }
+
+      if (isAdminSender && /^(?:nonaktifkan\s+grup(?:\s+staf)?|matikan\s+grup(?:\s+staf)?)$/i.test(strippedCommand)) {
+        await unregisterStaffGroup(replyTarget);
+        await sendFonnteMessage(
+          replyTarget,
+          "Siap Bang Arief, Haifa sudah dinonaktifkan untuk grup ini. Ketik *haifa aktifkan grup* jika ingin mengaktifkannya lagi.",
+        );
+        return response.status(200).json({ ok: true, replied: true, group_unregistered: true });
+      }
+
+      if (isAuthorizedGroup) {
+        isStaffGroup = true;
+      } else if (isAdminSender || isMimiSender) {
+        await registerStaffGroup(replyTarget);
+        isStaffGroup = true;
+        await notifyAdminGroupNotice(`penginapan-hasa:wa-group-auto:${replyTarget}`, [
+          "*[Info Grup Staf Haifa]* Grup WhatsApp staf baru aktif otomatis ✅",
+          `• ID Grup: \`\`\`${replyTarget}\`\`\``,
+          `• Diaktifkan oleh: ${senderName || senderPhone}`,
+          "• Agar permanen di Google Sheets, opsional tambahkan ke tab *Info_Bot* topik `Grup_Staf` dengan isi ID grup di atas.",
+        ]);
+      } else {
+        await notifyAdminGroupNotice(`penginapan-hasa:wa-group-unknown:${replyTarget}`, [
+          "*[Perlu Izin Grup WA]* Ada yang menyebut Haifa di grup yang belum terdaftar:",
+          `• ID Grup: \`\`\`${replyTarget}\`\`\``,
+          `• Pengirim: ${senderName ? `${senderName} (${senderPhone})` : senderPhone}`,
+          `• Pesan: "${truncateForNotice(rawText, 180)}"`,
+          "• Jika ini Grup Staf, cukup kirim *haifa aktifkan grup* di dalam grup tersebut.",
+        ]);
+        return response.status(200).json({ ok: true, ignored: true, reason: "unregistered_group" });
+      }
+    }
+
+    const historyKey = isGroup
+      ? `penginapan-hasa:wa-chat:group:${replyTarget}`
+      : `penginapan-hasa:wa-chat:${senderPhone}`;
     const existingHistory = await loadChatHistory(historyKey);
     const lastModelTurn = [...existingHistory].reverse().find((turn) => turn.role === "model");
     if (lastModelTurn && lastModelTurn.text.trim() === incomingText) {
@@ -1592,16 +1826,24 @@ module.exports = async function handler(request, response) {
     }
 
     if (isAdminSender) {
-      const quickLockReply = await tryQuickAdminLock(incomingText, payload);
+      const quickLockReply = await tryQuickAdminLock(incomingText, payload, devicePhone);
       if (quickLockReply) {
-        await sendFonnteMessage(senderPhone, quickLockReply);
+        await sendFonnteMessage(replyTarget, quickLockReply);
         return response.status(200).json({ ok: true, replied: true, quick_lock: true });
       }
     }
 
-    if (isMimiSender && !isAdminSender && /^(?:iya+|ya+|baik|ok(?:e|ay)?|siap|noted|terima\s*kasih|makasih)(?:[\s,!]+(?:haifa|hayfa|kak|ya+|terima\s*kasih|makasih|ok(?:e)?))?[.!🙏👍\s]*$/i.test(rawText)) {
-      const mimiAckReply = "Oke Kak Mimi, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏";
-      await sendFonnteMessage(senderPhone, mimiAckReply);
+    if (
+      (isMimiSender || isStaffGroup)
+      && !isAdminSender
+      && /^(?:(?:haifa|hayfa|haipa|haypa)[\s,]+)?(?:iya+|ya+|baik|ok(?:e|ay)?|siap|noted|terima\s*kasih|makasih)(?:[\s,!]+(?:haifa|hayfa|kak|ya+|terima\s*kasih|makasih|ok(?:e)?))?[.!🙏👍\s]*$/i.test(
+        stripHaifaMention(rawText, devicePhone) || rawText,
+      )
+    ) {
+      const mimiAckReply = isMimiSender
+        ? "Oke Kak Mimi, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏"
+        : "Oke Kak, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏";
+      await sendFonnteMessage(replyTarget, mimiAckReply);
       await saveChatHistory(historyKey, [
         ...existingHistory,
         { role: "user", text: incomingText },
@@ -1613,29 +1855,34 @@ module.exports = async function handler(request, response) {
     const { replyText, dealInfo, paymentProofInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
       isAdmin: isAdminSender,
       isMimi: isMimiSender,
+      isStaffGroup,
+      historyKey,
+      prefetchedSnapshot,
       media: incomingMedia,
     });
-    await sendFonnteMessage(senderPhone, replyText);
-    await notifyAdminAboutChat({
-      senderPhone,
-      senderName,
-      incomingText,
-      replyText,
-      dealInfo,
-      paymentProofInfo,
-    });
-    return response.status(200).json({ ok: true, replied: true });
+    await sendFonnteMessage(replyTarget, replyText);
+    if (!isStaffGroup) {
+      await notifyAdminAboutChat({
+        senderPhone,
+        senderName,
+        incomingText,
+        replyText,
+        dealInfo,
+        paymentProofInfo,
+      });
+    }
+    return response.status(200).json({ ok: true, replied: true, is_group: isGroup });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
     if (!isAdminSender) {
       try {
-        await sendFonnteMessage(senderPhone, SLOW_OR_ERROR_GUEST_REPLY);
+        await sendFonnteMessage(replyTarget, isGroup ? STAFF_GROUP_ERROR_REPLY : SLOW_OR_ERROR_GUEST_REPLY);
       } catch (fallbackSendError) {
-        console.error("Gagal mengirim pesan fallback ke tamu:", fallbackSendError.message);
+        console.error("Gagal mengirim pesan fallback:", fallbackSendError.message);
       }
     }
     await notifyAdminAboutChat({
-      senderPhone,
+      senderPhone: isGroup ? `${senderPhone || "grup"} (${replyTarget})` : senderPhone,
       senderName,
       incomingText,
       errorMessage: error && error.message ? error.message : String(error),
