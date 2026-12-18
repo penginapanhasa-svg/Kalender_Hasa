@@ -476,8 +476,8 @@ function renderCalendar() {
       ? `Check-out: ${checkoutRooms.join(" & ")}`
       : "";
     const rangeTag = isRangeStart
-      ? '<span class="day-range-tag">IN</span>'
-      : (isRangeEnd ? '<span class="day-range-tag">OUT</span>' : "");
+      ? '<span class="day-range-tag">Masuk</span>'
+      : (isRangeEnd ? '<span class="day-range-tag">Keluar</span>' : "");
     const checkoutBadge = checkoutCodes.length > 0
       ? `<span class="checkout-code" title="${checkoutTitle}">${checkoutCodes.join("·")}</span>`
       : "";
