@@ -1172,16 +1172,6 @@ h1 {
 .location-map .hasa-location-pin { width: 32px; height: 42px; filter: drop-shadow(0 3px 4px rgba(25, 37, 30, .38)); }
 .location-map .hasa-location-pin path { fill: #c26a46; stroke: #fff; stroke-width: 2; }
 .location-map .hasa-location-pin circle { fill: #fff; }
-.location-map .user-location-marker { border: 0; background: transparent; }
-.location-map .user-location-dot {
-  display: block;
-  width: 16px;
-  height: 16px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: #2563eb;
-  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.24), 0 2px 6px rgba(15, 23, 42, 0.3);
-}
 .location-map .location-marker-label {
   border: 1px solid var(--line-strong);
   border-radius: 7px;
@@ -1257,34 +1247,6 @@ h1 {
   align-items: center;
   gap: 8px;
 }
-
-.location-distance-button {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 15px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: #fff;
-  color: var(--ink-soft);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  transition: transform .15s ease, background .15s ease, border-color .15s ease, color .15s ease;
-}
-
-.location-distance-button:hover {
-  transform: translateY(-1px);
-  border-color: var(--olive-border);
-  background: var(--olive-soft);
-  color: var(--olive-deep);
-}
-
-.location-distance-button:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
-.location-distance-button:disabled { cursor: wait; opacity: .7; }
-.location-distance-button svg { width: 16px; height: 16px; color: var(--terracotta); }
 
 .location-share-button {
   display: inline-flex;
@@ -1709,7 +1671,7 @@ h1 {
   .location-map { height: 270px; }
   .location-footer { padding: 13px; }
   .location-share { width: 100%; flex-direction: column; }
-  .location-distance-button, .location-share-button { width: 100%; }
+  .location-share-button { width: 100%; }
 
   .room-gallery-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
   .gallery-media { height: clamp(290px, 52vh, 420px); }
