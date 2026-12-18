@@ -205,8 +205,11 @@ module.exports = async function handler(request, response) {
   const parsedUrl = new URL(request.url || "/", "http://localhost");
   const isPreview = parsedUrl.searchParams.get("preview") === "1";
   const isForced = parsedUrl.searchParams.get("force") === "1";
+  const requestedDate = String(parsedUrl.searchParams.get("date") || "").trim();
 
-  const todayKey = getSingkawangTodayKey();
+  const todayKey = (isPreview && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate))
+    ? requestedDate
+    : getSingkawangTodayKey();
   const adminPhone = formatIndonesianWaTarget(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_PHONE);
   const mimiPhone = formatIndonesianWaTarget(process.env.MIMI_PHONE || DEFAULT_MIMI_PHONE);
   const excludedPhones = new Set([adminPhone, mimiPhone].filter(Boolean));
@@ -259,6 +262,7 @@ module.exports = async function handler(request, response) {
           target: plan.targetPhone,
           guestName: plan.guestName,
           rooms: plan.roomStatuses.map((r) => r.room),
+          hasCheckInToday: plan.roomStatuses.some((r) => r.hasCheckInToday),
         });
       } catch (sendError) {
         failed.push({
@@ -269,10 +273,12 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    if (adminPhone && (failed.length > 0 || missingPhoneGuests.length > 0)) {
+    if (adminPhone && (sent.length > 0 || failed.length > 0 || missingPhoneGuests.length > 0)) {
       const alertLines = [
-        `*[Info Haifa · Pengingat Check-out Tamu (${formatBookingDate(todayKey)})]*`,
-        ...(sent.length > 0 ? [`• Berhasil terkirim ke ${sent.length} tamu.`] : []),
+        `*[Laporan Haifa · Pengingat Check-out Tamu (${formatBookingDate(todayKey)})]*`,
+        ...sent.map((item) => (
+          `• Terkirim ke *${item.guestName || item.target}* (${item.target}) — kamar ${item.rooms.join(" & ")} (${item.hasCheckInToday ? "ada check-in hari ini" : "kosong / ditawarkan tambah waktu"}) ✅`
+        )),
         ...missingPhoneGuests.map((item) => (
           `• Tidak dikirim ke *${item.guestName}* (kamar ${item.room}, ${item.hasCheckInToday ? "ada check-in hari ini" : "kosong hari ini"}): ${item.reason}`
         )),

@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=40" />
+    <link rel="stylesheet" href="./styles.css?v=41" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=43" defer></script>
+    <script src="./app.js?v=44" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -191,9 +191,9 @@
                   <strong class="calendar-quick-price" id="calendar-quick-price">—</strong>
                 </div>
                 <div class="calendar-quick-actions">
-                  <label class="calendar-quick-rooms" for="calendar-room-count">
-                    <span class="sr-only">Jumlah kamar</span>
-                    <select id="calendar-room-count" aria-label="Jumlah kamar dari kalender">
+                  <label class="calendar-quick-rooms" id="calendar-room-field" for="calendar-room-count">
+                    <span class="calendar-quick-rooms-label">Pilih jumlah kamar</span>
+                    <select id="calendar-room-count" aria-label="Pilih jumlah kamar">
                       <option value="1">1 kamar</option>
                       <option value="2">2 kamar</option>
                     </select>
@@ -229,8 +229,8 @@
                 <input id="booking-check-out" type="date" />
                 <small class="booking-date-preview" id="booking-check-out-preview">Pilih tanggal check-out</small>
               </label>
-              <label class="booking-field" for="booking-room-count">
-                <span>Jumlah kamar</span>
+              <label class="booking-field" id="booking-room-field" for="booking-room-count">
+                <span class="booking-room-label">Jumlah kamar</span>
                 <select id="booking-room-count">
                   <option value="1">1 kamar</option>
                   <option value="2">2 kamar</option>

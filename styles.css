@@ -953,6 +953,19 @@ h1 {
   gap: 8px;
 }
 
+.calendar-quick-rooms {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calendar-quick-rooms-label {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .calendar-quick-rooms select {
   min-height: 40px;
   padding: 0 12px;
@@ -963,6 +976,36 @@ h1 {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.is-room-attention .calendar-quick-rooms-label,
+.is-room-attention .booking-room-label {
+  color: #b44a22;
+  font-weight: 800;
+  animation: roomPromptBlink 1.15s ease-in-out infinite;
+}
+
+.is-room-attention select {
+  border-color: var(--terracotta);
+  box-shadow: 0 0 0 3px rgba(194, 106, 70, 0.16);
+}
+
+@keyframes roomPromptBlink {
+  0%, 100% {
+    opacity: 1;
+    color: #b44a22;
+  }
+  50% {
+    opacity: 0.28;
+    color: var(--olive-deep);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-room-attention .calendar-quick-rooms-label,
+  .is-room-attention .booking-room-label {
+    animation: none;
+  }
 }
 
 .calendar-reset-button {

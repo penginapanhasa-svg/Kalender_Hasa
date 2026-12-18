@@ -19,6 +19,7 @@ const elements = {
   bookingCheckInPreview: document.querySelector("#booking-check-in-preview"),
   bookingCheckOutPreview: document.querySelector("#booking-check-out-preview"),
   bookingRoomCount: document.querySelector("#booking-room-count"),
+  bookingRoomField: document.querySelector("#booking-room-field"),
   bookingStatus: document.querySelector("#booking-status"),
   bookingDetails: document.querySelector("#booking-details"),
   bookingRateSummary: document.querySelector("#booking-rate-summary"),
@@ -30,6 +31,7 @@ const elements = {
   calendarQuickDates: document.querySelector("#calendar-quick-dates"),
   calendarQuickPrice: document.querySelector("#calendar-quick-price"),
   calendarRoomCount: document.querySelector("#calendar-room-count"),
+  calendarRoomField: document.querySelector("#calendar-room-field"),
   calendarResetDates: document.querySelector("#calendar-reset-dates"),
   calendarQuickWhatsApp: document.querySelector("#calendar-quick-whatsapp"),
   locationMap: document.querySelector("#location-map"),
@@ -234,9 +236,19 @@ function getStayAvailability(checkInTimestamp, nights, roomCount) {
   return availableForEntireStay.length >= roomCount ? "available" : "unavailable";
 }
 
+function updateRoomAttention(active) {
+  if (elements.calendarRoomField) {
+    elements.calendarRoomField.classList.toggle("is-room-attention", Boolean(active));
+  }
+  if (elements.bookingRoomField) {
+    elements.bookingRoomField.classList.toggle("is-room-attention", Boolean(active));
+  }
+}
+
 function renderBookingQuote() {
   updateBookingDatePreviews();
   updateCalendarHelpText();
+  updateRoomAttention(false);
   if (elements.calendarRoomCount && elements.calendarRoomCount.value !== elements.bookingRoomCount.value) {
     elements.calendarRoomCount.value = elements.bookingRoomCount.value;
   }
@@ -265,6 +277,7 @@ function renderBookingQuote() {
   }
 
   const nights = (checkOutTimestamp - checkInTimestamp) / DAY_MS;
+  updateRoomAttention(true);
   const roomCount = Number(elements.bookingRoomCount.value);
   if (!Number.isInteger(roomCount) || roomCount < 1 || roomCount > 2) {
     elements.bookingStatus.textContent = "Jumlah kamar tidak valid.";
