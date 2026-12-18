@@ -74,33 +74,46 @@ async function sendFonnteMessage(target, message) {
   return data;
 }
 
-function buildMimiMessage(todayKey, checkoutRooms) {
-  const todayLabel = formatBookingDate(todayKey);
+function formatRoomNames(rooms) {
+  if (!rooms || rooms.length === 0) return "";
+  if (rooms.length === 1) return `*${rooms[0]}*`;
+  return `kedua kamar (*${rooms[0]} dan ${rooms[1]}*)`;
+}
 
-  if (checkoutRooms.length === 0) {
+function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = []) {
+  const todayLabel = formatBookingDate(todayKey);
+  const hasCheckOut = checkoutRooms.length > 0;
+  const hasCheckIn = checkInRooms.length > 0;
+
+  if (!hasCheckOut && !hasCheckIn) {
     return [
       "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
       `Informasi untuk hari ini (*${todayLabel}*):`,
-      "Hari ini tidak ada kamar yang check-out ya Kak Mimi. Terima kasih banyak 🙏",
+      "Hari ini tidak ada kamar yang check-out maupun check-in ya Kak Mimi. Terima kasih banyak 🙏",
     ].join("\n");
   }
 
-  if (checkoutRooms.length === 1) {
-    return [
-      "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
-      `Pengingat untuk hari ini (*${todayLabel}*):`,
-      `Hari ini kamar yang check-out adalah kamar *${checkoutRooms[0]}*.`,
-      "Tolong disiapkan kamarnya ya Kak Mimi. Jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏",
-    ].join("\n");
-  }
-
-  const roomList = `${checkoutRooms[0]} dan ${checkoutRooms[1]}`;
-  return [
+  const lines = [
     "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
     `Pengingat untuk hari ini (*${todayLabel}*):`,
-    `Hari ini kamar yang check-out adalah kedua kamar (*${roomList}*).`,
-    "Tolong disiapkan kedua kamarnya ya Kak Mimi. Jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏",
-  ].join("\n");
+  ];
+
+  if (hasCheckOut && hasCheckIn) {
+    lines.push(`• Check-out hari ini: kamar ${formatRoomNames(checkoutRooms)}.`);
+    lines.push(`• Check-in hari ini: ada tamu masuk di kamar ${formatRoomNames(checkInRooms)}, jadi mohon Kak Mimi bersiap-siap ya.`);
+    lines.push("Tolong disiapkan kamarnya, jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
+    return lines.join("\n");
+  }
+
+  if (hasCheckOut) {
+    lines.push(`Hari ini kamar yang check-out adalah kamar ${formatRoomNames(checkoutRooms)}.`);
+    lines.push("Tolong disiapkan kamarnya ya Kak Mimi. Jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
+    return lines.join("\n");
+  }
+
+  lines.push(`Hari ini tidak ada yang check-out, namun ada tamu yang akan check-in di kamar ${formatRoomNames(checkInRooms)}.`);
+  lines.push("Mohon Kak Mimi bersiap-siap dan tolong pastikan kamarnya sudah siap menyambut tamu (cek air, listrik, serta pastikan WC dalam kondisi bersih). Terima kasih banyak 🙏");
+  return lines.join("\n");
 }
 
 function isAuthorizedRequest(request) {
@@ -151,7 +164,10 @@ module.exports = async function handler(request, response) {
     const checkoutRooms = todayRecord && Array.isArray(todayRecord.checkoutRooms)
       ? todayRecord.checkoutRooms
       : [];
-    const message = buildMimiMessage(todayKey, checkoutRooms);
+    const checkInRooms = todayRecord && Array.isArray(todayRecord.checkInRooms)
+      ? todayRecord.checkInRooms
+      : [];
+    const message = buildMimiMessage(todayKey, checkoutRooms, checkInRooms);
 
     if (isPreview) {
       return response.status(200).json({
@@ -161,6 +177,7 @@ module.exports = async function handler(request, response) {
         date_label: formatBookingDate(todayKey),
         target: mimiPhone,
         checkout_rooms: checkoutRooms,
+        checkin_rooms: checkInRooms,
         message,
       });
     }
@@ -184,6 +201,7 @@ module.exports = async function handler(request, response) {
       date: todayKey,
       target: mimiPhone,
       checkout_rooms: checkoutRooms,
+      checkin_rooms: checkInRooms,
       message,
     });
   } catch (error) {

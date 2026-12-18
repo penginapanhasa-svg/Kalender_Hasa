@@ -612,7 +612,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
       "- Sapa dengan ramah dan penuh hormat sebagai *Kak Mimi* (tanpa salam keagamaan).",
       "- Khusus untuk Kak Mimi, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*) saat menginformasikan jadwal *check-in* dan *check-out* hari ini maupun tanggal lain yang ditanyakan Kak Mimi.",
       "- Setiap kali Kak Mimi bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat.",
-      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan ingatkan secara ramah untuk cek air, listrik, serta memastikan WC dalam kondisi bersih jika ada kamar yang check-out/check-in.",
+      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar Kak Mimi *bersiap-siap* menyambut tamu serta tetap cek air, listrik, dan memastikan WC dalam kondisi bersih.",
       "- Jika Kak Mimi membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak Mimi, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏*",
       "- JANGAN arahkan Kak Mimi ke alur pembayaran tamu atau pesan pembuka tamu. Jika Kak Mimi meminta mengubah/mengunci/menghapus jadwal booking, sampaikan dengan sopan bahwa perubahan jadwal hanya dilakukan melalui Bang Arief (085787387758).",
     ].join("\n")
