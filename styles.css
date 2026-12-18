@@ -911,24 +911,24 @@ h1 {
 }
 
 .is-room-attention .booking-room-label {
-  color: #b44a22;
+  color: var(--available-text);
   font-weight: 800;
   animation: roomPromptBlink 1.15s ease-in-out infinite;
 }
 
 .is-room-attention select {
-  border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(194, 106, 70, 0.16);
+  border-color: var(--available-dot);
+  box-shadow: 0 0 0 3px rgba(38, 159, 97, 0.18);
 }
 
 @keyframes roomPromptBlink {
   0%, 100% {
     opacity: 1;
-    color: #b44a22;
+    color: var(--available-text);
   }
   50% {
-    opacity: 0.28;
-    color: var(--olive-deep);
+    opacity: 0.32;
+    color: var(--available-dot);
   }
 }
 
