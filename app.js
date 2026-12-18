@@ -27,13 +27,7 @@ const elements = {
   bookingTotalLabel: document.querySelector("#booking-total-label"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
   calendarHelp: document.querySelector("#calendar-help"),
-  calendarQuickBar: document.querySelector("#calendar-quick-bar"),
-  calendarQuickDates: document.querySelector("#calendar-quick-dates"),
-  calendarQuickPrice: document.querySelector("#calendar-quick-price"),
-  calendarRoomCount: document.querySelector("#calendar-room-count"),
-  calendarRoomField: document.querySelector("#calendar-room-field"),
   calendarResetDates: document.querySelector("#calendar-reset-dates"),
-  calendarQuickWhatsApp: document.querySelector("#calendar-quick-whatsapp"),
   locationMap: document.querySelector("#location-map"),
   locationLink: document.querySelector("#location-link"),
   navigateNowLink: document.querySelector("#navigate-now-link"),
@@ -179,24 +173,6 @@ function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
   elements.bookingWhatsApp.href = waHref;
   elements.bookingWhatsApp.textContent = label;
   elements.bookingWhatsApp.hidden = false;
-  if (elements.calendarQuickWhatsApp) {
-    elements.calendarQuickWhatsApp.href = waHref;
-    elements.calendarQuickWhatsApp.textContent = label;
-    elements.calendarQuickWhatsApp.hidden = false;
-  }
-}
-
-function updateCalendarQuickBar({
-  visible = false,
-  datesText = "",
-  priceText = "",
-  unavailable = false,
-} = {}) {
-  if (!elements.calendarQuickBar) return;
-  elements.calendarQuickBar.hidden = !visible;
-  elements.calendarQuickBar.classList.toggle("is-unavailable", Boolean(unavailable));
-  if (elements.calendarQuickDates) elements.calendarQuickDates.textContent = datesText;
-  if (elements.calendarQuickPrice) elements.calendarQuickPrice.textContent = priceText;
 }
 
 function updateCalendarHelpText() {
@@ -237,9 +213,6 @@ function getStayAvailability(checkInTimestamp, nights, roomCount) {
 }
 
 function updateRoomAttention(active) {
-  if (elements.calendarRoomField) {
-    elements.calendarRoomField.classList.toggle("is-room-attention", Boolean(active));
-  }
   if (elements.bookingRoomField) {
     elements.bookingRoomField.classList.toggle("is-room-attention", Boolean(active));
   }
@@ -249,21 +222,19 @@ function renderBookingQuote() {
   updateBookingDatePreviews();
   updateCalendarHelpText();
   updateRoomAttention(false);
-  if (elements.calendarRoomCount && elements.calendarRoomCount.value !== elements.bookingRoomCount.value) {
-    elements.calendarRoomCount.value = elements.bookingRoomCount.value;
-  }
   elements.bookingWhatsApp.hidden = true;
-  if (elements.calendarQuickWhatsApp) elements.calendarQuickWhatsApp.hidden = true;
-  updateCalendarQuickBar({ visible: false });
   elements.bookingDetails.hidden = true;
   elements.bookingStatus.className = "booking-status";
 
   const checkInValue = elements.bookingCheckIn.value;
   const checkOutValue = elements.bookingCheckOut.value;
+  if (elements.calendarResetDates) {
+    elements.calendarResetDates.hidden = !checkInValue && !checkOutValue;
+  }
   if (!checkInValue || !checkOutValue) {
     mascotBookingMessage = "";
     setMascotMood("happy");
-    elements.bookingStatus.textContent = "Masukkan tanggal untuk melihat harga dan ketersediaan.";
+    elements.bookingStatus.textContent = "Ketuk tanggal di kalender atau masukkan tanggal untuk melihat harga dan ketersediaan.";
     return;
   }
 
@@ -293,13 +264,8 @@ function renderBookingQuote() {
     elements.bookingDetails.hidden = false;
     elements.bookingStatus.textContent = "Masa inap lebih dari 14 malam dihitung bulanan. Harga dan ketersediaan kamar perlu dikonfirmasi melalui WhatsApp.";
     elements.bookingStatus.classList.add("unknown");
-    mascotBookingMessage = `Untuk menginap ${nights} malam pakai tarif bulanan ya, langsung klik tombol WhatsApp di atas!`;
+    mascotBookingMessage = `Untuk menginap ${nights} malam pakai tarif bulanan ya, langsung klik tombol WhatsApp di bawah!`;
     notifyMascot(mascotBookingMessage, { open: !mascotDismissed, mood: "happy" });
-    updateCalendarQuickBar({
-      visible: true,
-      datesText: `${formatBookingDate(checkInValue)} → ${formatBookingDate(checkOutValue)} (${nights} malam · ${roomCount} kamar)`,
-      priceText: "Tarif bulanan — konfirmasi via WhatsApp",
-    });
     const message = [
       "Halo Penginapan Hasa, saya ingin menanyakan pemesanan bulanan.",
       `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -312,7 +278,7 @@ function renderBookingQuote() {
     return;
   }
 
-  elements.bookingTotalLabel.textContent = `Estimasi total (${roomCount} kamar · ${nights} malam)`;
+  elements.bookingTotalLabel.textContent = `Total harga (${roomCount} kamar · ${nights} malam)`;
   let holidayNights = 0;
   const nightTimestamps = [];
   for (let night = 0; night < nights; night += 1) {
@@ -353,11 +319,6 @@ function renderBookingQuote() {
     setMascotMood("happy");
     elements.bookingStatus.textContent = "Data ketersediaan untuk sebagian tanggal belum tersedia. Hubungi kami untuk konfirmasi.";
     elements.bookingStatus.classList.add("unknown");
-    updateCalendarQuickBar({
-      visible: true,
-      datesText: `${formatBookingDate(checkInValue)} → ${formatBookingDate(checkOutValue)} (${nights} malam · ${roomCount} kamar)`,
-      priceText: `Estimasi ${formatCurrency(total)} · Konfirmasi ketersediaan`,
-    });
     const message = [
       "Halo Penginapan Hasa, saya ingin menanyakan ketersediaan kamar.",
       `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -372,12 +333,6 @@ function renderBookingQuote() {
   if (availability === "unavailable") {
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
-    updateCalendarQuickBar({
-      visible: true,
-      datesText: `${formatBookingDate(checkInValue)} → ${formatBookingDate(checkOutValue)} (${nights} malam · ${roomCount} kamar)`,
-      priceText: "Kamar sudah penuh pada tanggal ini",
-      unavailable: true,
-    });
     mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Coba cek tanggal lain yang bertanda Tersedia di kalender ya!";
     notifyMascot(mascotBookingMessage, { open: !mascotDismissed, mood: "sad" });
     return;
@@ -385,12 +340,7 @@ function renderBookingQuote() {
 
   elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
-  updateCalendarQuickBar({
-    visible: true,
-    datesText: `${formatBookingDate(checkInValue)} → ${formatBookingDate(checkOutValue)} (${nights} malam · ${roomCount} kamar)`,
-    priceText: `Tersedia · ${formatCurrency(total)}`,
-  });
-  mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), estimasi ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
+  mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), total ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
   notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true, mood: "happy" });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
@@ -398,7 +348,7 @@ function renderBookingQuote() {
     `Check-out: ${formatBookingDate(checkOutValue)}`,
     `Jumlah kamar: ${roomCount}`,
     `Lama menginap: ${nights} malam`,
-    `Estimasi total: ${formatCurrency(total)}`,
+    `Total harga: ${formatCurrency(total)}`,
     "Mohon konfirmasi pemesanan ini.",
   ].join("\n");
   setBookingWhatsApp(message);
@@ -846,12 +796,6 @@ elements.bookingCheckOut.addEventListener("change", handleCheckOutUpdate);
 elements.bookingRoomCount.addEventListener("input", renderBookingQuote);
 elements.bookingRoomCount.addEventListener("change", renderBookingQuote);
 elements.bookingWhatsApp.addEventListener("click", renderBookingQuote);
-if (elements.calendarRoomCount) {
-  elements.calendarRoomCount.addEventListener("change", () => {
-    elements.bookingRoomCount.value = elements.calendarRoomCount.value;
-    renderBookingQuote();
-  });
-}
 if (elements.calendarResetDates) {
   elements.calendarResetDates.addEventListener("click", () => {
     elements.bookingCheckIn.value = "";
@@ -861,9 +805,6 @@ if (elements.calendarResetDates) {
     renderBookingQuote();
     renderCalendar();
   });
-}
-if (elements.calendarQuickWhatsApp) {
-  elements.calendarQuickWhatsApp.addEventListener("click", renderBookingQuote);
 }
 renderBookingQuote();
 
@@ -883,8 +824,10 @@ window.addEventListener("online", loadData);
 const navLinks = Array.from(document.querySelectorAll(".side-nav .nav-link"));
 
 function setActiveNavByHash(hashValue) {
-  const targetHash = hashValue && hashValue.startsWith("#") ? hashValue : `#${hashValue || "kalender"}`;
-  const matching = navLinks.find((item) => item.getAttribute("href") === targetHash);
+  const normalizedHash = hashValue === "#cek-harga"
+    ? "#kalender"
+    : (hashValue && hashValue.startsWith("#") ? hashValue : `#${hashValue || "kalender"}`);
+  const matching = navLinks.find((item) => item.getAttribute("href") === normalizedHash);
   if (!matching) return false;
   navLinks.forEach((item) => {
     const isCurrent = item === matching;
@@ -1072,11 +1015,7 @@ function initMascotAssistant() {
   const sectionMessages = {
     kalender: () => (
       mascotBookingMessage
-      || "Hai! Aku Haifa~ Ketuk tanggal check-in & check-out langsung di kalender atas untuk cek harga ya!"
-    ),
-    "cek-harga": () => (
-      mascotBookingMessage
-      || "Pilih tanggal check-in dan check-out di sini atau langsung ketuk kalender di atas ya!"
+      || "Hai! Aku Haifa~ Ketuk tanggal check-in & check-out langsung di kalender untuk cek harga ya!"
     ),
     lokasi: () => (
       "Ini Penginapan Hasa, dekat Singkawang Grand Mall loh — tengah kota banget! Langsung klik Menuju lokasi sekarang ya~"
@@ -1092,7 +1031,7 @@ function initMascotAssistant() {
     const willOpen = !mascotElements.widget.classList.contains("is-open");
     mascotDismissed = !willOpen;
     if (willOpen) {
-      const getText = sectionMessages[activeSectionId] || sectionMessages["cek-harga"];
+      const getText = sectionMessages[activeSectionId] || sectionMessages.kalender;
       notifyMascot(getText(), { open: true, excited: true });
     } else {
       setMascotOpen(false);

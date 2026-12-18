@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f6f5f0" />
     <meta
       name="description"
-      content="Cek ketersediaan kamar Penginapan Hasa di Singkawang, lihat estimasi harga, dan konfirmasi pemesanan melalui WhatsApp."
+      content="Cek ketersediaan kamar Penginapan Hasa di Singkawang, lihat harga kamar, dan konfirmasi pemesanan melalui WhatsApp."
     />
     <title>Cari Kamar — Penginapan Hasa</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=42" />
+    <link rel="stylesheet" href="./styles.css?v=43" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=44" defer></script>
+    <script src="./app.js?v=46" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -78,14 +78,7 @@
               <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
               <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path>
             </svg>
-            <span>Ketersediaan</span>
-          </a>
-          <a class="nav-link" href="#cek-harga">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="m20 20-3.8-3.8"></path>
-            </svg>
-            <span>Cek harga</span>
+            <span>Ketersediaan &amp; harga</span>
           </a>
           <a class="nav-link" href="#lokasi">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -136,7 +129,7 @@
           <section class="page-intro" aria-labelledby="page-title">
             <div class="intro-kicker">PENGINAPAN DI SINGKAWANG</div>
             <h1 id="page-title">Cari kamar nyaman untuk tanggal pilihanmu</h1>
-            <p>Pilih tanggal menginap, cek ketersediaan beserta estimasi harga secara langsung, lalu konfirmasi cepat lewat WhatsApp.</p>
+            <p>Pilih tanggal menginap, cek ketersediaan beserta harga secara langsung, lalu konfirmasi cepat lewat WhatsApp.</p>
             <div class="intro-highlights" aria-label="Keunggulan Penginapan Hasa">
               <span class="intro-chip">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17s5.5-4.3 5.5-8.7a5.5 5.5 0 1 0-11 0C4.5 12.7 10 17 10 17Z"></path><circle cx="10" cy="8.3" r="1.8"></circle></svg>
@@ -153,11 +146,11 @@
             </div>
           </section>
 
-          <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan kamar">
+          <section class="calendar-layout" id="kalender" aria-label="Kalender ketersediaan dan harga">
             <div class="calendar-card">
               <div class="calendar-toolbar">
                 <div>
-                  <div class="section-badge">KALENDER KETERSEDIAAN</div>
+                  <div class="section-badge">KALENDER KETERSEDIAAN &amp; HARGA</div>
                   <h2 id="month-label">Memuat kalender…</h2>
                 </div>
                 <div class="month-controls" aria-label="Pilih bulan">
@@ -185,92 +178,69 @@
                 <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
               </div>
 
-              <div class="calendar-quick-bar" id="calendar-quick-bar" aria-live="polite" hidden>
-                <div class="calendar-quick-info">
-                  <span class="calendar-quick-dates" id="calendar-quick-dates">—</span>
-                  <strong class="calendar-quick-price" id="calendar-quick-price">—</strong>
+              <div class="calendar-booking-panel" id="cek-harga" aria-labelledby="booking-title">
+                <div class="calendar-booking-header">
+                  <div class="booking-heading">
+                    <h3 id="booking-title">Tanggal menginap &amp; total harga</h3>
+                    <p>Pilih langsung dari kalender di atas atau atur tanggal dan jumlah kamar di bawah.</p>
+                  </div>
+                  <button class="calendar-reset-button" id="calendar-reset-dates" type="button" hidden>Reset tanggal</button>
                 </div>
-                <div class="calendar-quick-actions">
-                  <label class="calendar-quick-rooms" id="calendar-room-field" for="calendar-room-count">
-                    <span class="calendar-quick-rooms-label">Pilih jumlah kamar</span>
-                    <select id="calendar-room-count" aria-label="Pilih jumlah kamar">
+                <div class="booking-fields">
+                  <label class="booking-field" for="booking-check-in">
+                    <span>Tanggal check-in</span>
+                    <input id="booking-check-in" type="date" />
+                    <small class="booking-date-preview" id="booking-check-in-preview">Pilih tanggal check-in</small>
+                  </label>
+                  <label class="booking-field" for="booking-check-out">
+                    <span>Tanggal check-out</span>
+                    <input id="booking-check-out" type="date" />
+                    <small class="booking-date-preview" id="booking-check-out-preview">Pilih tanggal check-out</small>
+                  </label>
+                  <label class="booking-field" id="booking-room-field" for="booking-room-count">
+                    <span class="booking-room-label">Jumlah kamar</span>
+                    <select id="booking-room-count">
                       <option value="1">1 kamar</option>
                       <option value="2">2 kamar</option>
                     </select>
+                    <small class="booking-field-note">
+                      Pemesanan lebih dari 2 kamar
+                      <a
+                        href="https://wa.me/628980398712?text=Halo%20Haifa%2C%20saya%20ingin%20memesan%20lebih%20dari%202%20kamar%20di%20Penginapan%20Hasa."
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >hubungi Haifa</a>.
+                    </small>
                   </label>
-                  <button class="calendar-reset-button" id="calendar-reset-dates" type="button">Reset</button>
-                  <a
-                    class="whatsapp-button calendar-quick-whatsapp"
-                    id="calendar-quick-whatsapp"
-                    href="#"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    hidden
-                  >Konfirmasi via WhatsApp</a>
                 </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="booking-card" id="cek-harga" aria-labelledby="booking-title">
-            <div class="booking-heading">
-              <div class="section-badge">TANGGAL MENGINAP</div>
-              <h2 id="booking-title">Cek kamar &amp; estimasi harga</h2>
-              <p>Tentukan tanggal check-in, check-out, dan jumlah kamar yang dibutuhkan.</p>
-            </div>
-            <div class="booking-fields">
-              <label class="booking-field" for="booking-check-in">
-                <span>Tanggal check-in</span>
-                <input id="booking-check-in" type="date" />
-                <small class="booking-date-preview" id="booking-check-in-preview">Pilih tanggal check-in</small>
-              </label>
-              <label class="booking-field" for="booking-check-out">
-                <span>Tanggal check-out</span>
-                <input id="booking-check-out" type="date" />
-                <small class="booking-date-preview" id="booking-check-out-preview">Pilih tanggal check-out</small>
-              </label>
-              <label class="booking-field" id="booking-room-field" for="booking-room-count">
-                <span class="booking-room-label">Jumlah kamar</span>
-                <select id="booking-room-count">
-                  <option value="1">1 kamar</option>
-                  <option value="2">2 kamar</option>
-                </select>
-                <small class="booking-field-note">
-                  Pemesanan lebih dari 2 kamar
+                <div class="booking-result" aria-live="polite">
+                  <p class="booking-status" id="booking-status">Ketuk tanggal di kalender atau masukkan tanggal untuk melihat harga dan ketersediaan.</p>
+                  <div class="booking-details" id="booking-details" hidden>
+                    <p id="booking-rate-summary"></p>
+                    <div class="booking-total">
+                      <span id="booking-total-label">Total harga</span>
+                      <strong id="booking-total">—</strong>
+                    </div>
+                    <a
+                      class="whatsapp-button"
+                      id="booking-whatsapp"
+                      href="#"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      hidden
+                    >Konfirmasi via WhatsApp</a>
+                  </div>
+                </div>
+                <p class="booking-disclaimer">
+                  Kamar belum dipesan sebelum pembayaran dan konfirmasi Hasa melalui WhatsApp. Masa inap lebih dari 14 malam perlu konfirmasi manual, dan pemesanan lebih dari 2 kamar hubungi
                   <a
                     href="https://wa.me/628980398712?text=Halo%20Haifa%2C%20saya%20ingin%20memesan%20lebih%20dari%202%20kamar%20di%20Penginapan%20Hasa."
                     target="_blank"
                     rel="noopener noreferrer"
-                  >hubungi Haifa</a>.
-                </small>
-              </label>
-            </div>
-            <div class="booking-result" aria-live="polite">
-              <p class="booking-status" id="booking-status">Masukkan tanggal untuk melihat harga dan ketersediaan.</p>
-              <div class="booking-details" id="booking-details" hidden>
-                <p id="booking-rate-summary"></p>
-                <div class="booking-total">
-                  <span id="booking-total-label">Estimasi total</span>
-                  <strong id="booking-total">—</strong>
-                </div>
-                <a
-                  class="whatsapp-button"
-                  id="booking-whatsapp"
-                  href="#"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  hidden
-                >Pesan via WhatsApp</a>
+                  >Haifa via WhatsApp</a>.
+                </p>
               </div>
             </div>
-            <p class="booking-disclaimer">
-              Harga dan ketersediaan adalah estimasi; kamar belum dipesan sebelum dikonfirmasi Hasa melalui WhatsApp. Masa inap lebih dari 14 malam perlu konfirmasi manual, dan pemesanan lebih dari 2 kamar hubungi
-              <a
-                href="https://wa.me/628980398712?text=Halo%20Haifa%2C%20saya%20ingin%20memesan%20lebih%20dari%202%20kamar%20di%20Penginapan%20Hasa."
-                target="_blank"
-                rel="noopener noreferrer"
-              >Haifa via WhatsApp</a>.
-            </p>
           </section>
 
           <section class="location-card" id="lokasi" aria-labelledby="location-title">
@@ -469,7 +439,7 @@
         </div>
         <div class="welcome-modal-body">
           <p>
-            Halo, aku <strong>Haifa</strong>, <strong>robot asisten virtual</strong> Penginapan Hasa. Kamu bisa <strong>menjelajah sendiri</strong> halaman informasi lengkap ini untuk cek kamar, estimasi harga, foto, dan lokasi—atau tanya langsung ke Haifa lewat WhatsApp.
+            Halo, aku <strong>Haifa</strong>, <strong>robot asisten virtual</strong> Penginapan Hasa. Kamu bisa <strong>menjelajah sendiri</strong> halaman informasi lengkap ini untuk cek kamar, harga, foto, dan lokasi—atau tanya langsung ke Haifa lewat WhatsApp.
           </p>
           <div class="welcome-modal-notice">
             <strong>Pembayaran Resmi &amp; Bantuan Langsung</strong>
