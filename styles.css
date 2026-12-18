@@ -296,87 +296,89 @@ h1, h2, h3, p { margin: 0; }
   to { transform: rotate(360deg); }
 }
 
-/* Hero Intro */
+/* Compact Promo Banner */
 .page-intro {
   position: relative;
-  margin-top: 22px;
-  padding: 30px 32px;
-  border: 1px solid #e2e8dd;
-  border-radius: 22px;
-  background: linear-gradient(135deg, #ffffff 0%, #f4f8f0 58%, #fcf3ed 100%);
-  box-shadow: var(--shadow-card);
+  margin-top: 16px;
+  padding: 15px 20px;
+  border: 1px solid #3c5a30;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #35512a 0%, #486b3a 62%, #b55d3a 100%);
+  box-shadow: 0 10px 24px rgba(51, 80, 41, 0.16);
+  color: #fff;
   overflow: hidden;
 }
 
 .page-intro::after {
   content: "";
   position: absolute;
-  top: -48px;
-  right: -48px;
-  width: 220px;
-  height: 220px;
+  top: -36px;
+  right: -36px;
+  width: 170px;
+  height: 170px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(194, 106, 70, 0.11) 0%, rgba(194, 106, 70, 0) 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 72%);
   pointer-events: none;
 }
 
 .intro-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
+  gap: 6px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: var(--terracotta-soft);
-  border: 1px solid var(--terracotta-border);
-  color: #a45130;
-  font-size: 11px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff8f2;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 1px;
+  letter-spacing: 0.9px;
 }
 
 h1 {
-  margin-top: 14px;
-  max-width: 700px;
-  color: var(--ink);
-  font-size: clamp(26px, 3.1vw, 38px);
+  margin-top: 7px;
+  max-width: 720px;
+  color: #ffffff;
+  font-size: clamp(18px, 2vw, 23px);
   font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.18;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
 }
 
 .page-intro p {
-  max-width: 640px;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.65;
+  max-width: 680px;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .intro-highlights {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
-  margin-top: 18px;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 .intro-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border: 1px solid rgba(201, 220, 192, 0.9);
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.86);
-  color: var(--ink-soft);
-  font-size: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 11px;
   font-weight: 600;
+  backdrop-filter: blur(4px);
 }
 
 .intro-chip svg {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   flex: 0 0 auto;
-  color: var(--olive);
+  color: #ffd9c7;
 }
 
 /* Shared Section Badge & Cards */
@@ -1736,11 +1738,11 @@ h1 {
   .refresh-button { min-height: 34px; padding: 0 10px; gap: 0; }
   .refresh-button span { display: none; }
 
-  .page-intro { margin-top: 14px; padding: 22px 18px; border-radius: 18px; }
-  h1 { font-size: 26px; }
-  .page-intro p { font-size: 14px; }
-  .intro-highlights { gap: 7px; margin-top: 14px; }
-  .intro-chip { padding: 6px 10px; font-size: 11.5px; }
+  .page-intro { margin-top: 12px; padding: 13px 14px; border-radius: 14px; }
+  h1 { font-size: 17px; }
+  .page-intro p { font-size: 12px; }
+  .intro-highlights { gap: 5px; margin-top: 9px; }
+  .intro-chip { padding: 4px 8px; font-size: 10.5px; }
 
   .booking-card, .calendar-card, .location-card, .room-gallery {
     margin-top: 14px;
