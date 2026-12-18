@@ -623,7 +623,7 @@ function buildSystemInstruction(todayKey, extraInfo, { isAdmin = false, isMimi =
       "",
       "=== PESAN PEMBUKA (CHAT PERTAMA DARI TAMU INI) ===",
       "- Ini adalah pesan PERTAMA tamu dalam sesi ini. Perkenalkan diri singkat saja sebagai *Haifa, robot asisten Penginapan Hasa*, lalu langsung jawab pertanyaan tamu dengan ramah.",
-      "- Tambahkan 1 kalimat penutup singkat: *Untuk pembayaran resmi, langsung booking, atau jika masih bingung dengan Haifa, silakan langsung hubungi Bang Arief di 085787387758 ya.*",
+      "- Tambahkan 1 kalimat penutup singkat: *Jika masih bingung dengan Haifa, silakan langsung hubungi Bang Arief di 085787387758 ya.*",
     ].join("\n")
     : "";
 
