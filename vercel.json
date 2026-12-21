@@ -11,6 +11,14 @@
     {
       "path": "/api/daily-checkin-guests",
       "schedule": "5 4 * * *"
+    },
+    {
+      "path": "/api/daily-mimi-ready-check",
+      "schedule": "15 4 * * *"
+    },
+    {
+      "path": "/api/daily-guest-feedback",
+      "schedule": "30 11 * * *"
     }
   ]
 }

@@ -20,6 +20,7 @@ const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
 const DEFAULT_MIMI_PHONE = "6285754898215";
 const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhasa.vercel.app").replace(/\/+$/, "");
 const GALLERY_URL = `${SITE_BASE_URL}/#galeri`;
+const ROUTE_URL = "https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving";
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
 const DEDUP_TTL_SECONDS = 180;
@@ -27,10 +28,14 @@ const SENDER_LOCK_TTL_SECONDS = 15;
 const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
 const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
 const PENDING_DEALS_TTL_SECONDS = 86400;
+const MIMI_DAILY_READY_TTL_SECONDS = 72000;
+const MIMI_BILLING_TTL_SECONDS = 7776000;
 const STAFF_GROUPS_KEY = "penginapan-hasa:wa-staff-groups";
 const STAFF_GROUP_ERROR_REPLY = "Maaf, Haifa sedang terkendala mengakses data jadwal sebentar. Coba tanyakan lagi beberapa saat ya 🙏";
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
+const FALLBACK_MIMI_READY = new Map();
+const FALLBACK_MIMI_BILLING = new Map();
 let fallbackPendingDeals = [];
 let fallbackStaffGroups = [];
 
@@ -232,6 +237,19 @@ const ADMIN_TOOL_DECLARATIONS = [
         hapus_semua_cocok: {
           type: "BOOLEAN",
           description: "Set true HANYA jika Bang Arief secara eksplisit meminta menghapus semua/kedua kamar yang cocok.",
+        },
+      },
+    },
+  },
+  {
+    name: "lihat_rekap_kak_mimi",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat rekap konfirmasi kamar siap/dibersihkan oleh Kak Mimi pada bulan tertentu (default bulan ini) untuk membantu penagihan kebersihan kamar.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        bulan: {
+          type: "STRING",
+          description: "Opsional: bulan dalam format YYYY-MM (misal 2026-12). Kosongkan untuk bulan ini.",
         },
       },
     },
@@ -631,6 +649,439 @@ async function tryQuickAdminLock(incomingText, payload, devicePhone = "") {
   ].join("\n");
 }
 
+function getSingkawangTimeLabel() {
+  const formatted = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Pontianak",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  return `${formatted.replace(":", ".")} WIB`;
+}
+
+function formatLocalIndonesianPhone(rawPhone) {
+  const target = formatIndonesianWaTarget(rawPhone);
+  if (!target) return "";
+  if (target.startsWith("62")) return `0${target.slice(2)}`;
+  return target;
+}
+
+async function loadMimiDailyReadyState(todayKey) {
+  const key = `penginapan-hasa:mimi-ready-rooms:${todayKey}`;
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(key)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && typeof data.result === "string") {
+          const parsed = JSON.parse(data.result);
+          if (parsed && Array.isArray(parsed.rooms)) return parsed;
+        }
+      }
+    } catch (error) {
+      console.error("Gagal membaca status kamar siap harian Redis:", error.message);
+    }
+  }
+  return FALLBACK_MIMI_READY.get(todayKey) || { date: todayKey, rooms: [], entries: [] };
+}
+
+async function saveMimiDailyReadyState(todayKey, state) {
+  const key = `penginapan-hasa:mimi-ready-rooms:${todayKey}`;
+  FALLBACK_MIMI_READY.set(todayKey, state);
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", key, JSON.stringify(state), "EX", MIMI_DAILY_READY_TTL_SECONDS],
+      ]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal menyimpan status kamar siap harian Redis:", error.message);
+  }
+}
+
+async function loadMonthlyMimiBilling(monthKey) {
+  const key = `penginapan-hasa:mimi-billing:${monthKey}`;
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(key)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && typeof data.result === "string") {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      }
+    } catch (error) {
+      console.error("Gagal membaca rekap penagihan Kak Mimi Redis:", error.message);
+    }
+  }
+  return FALLBACK_MIMI_BILLING.get(monthKey) || [];
+}
+
+async function saveMonthlyMimiBilling(monthKey, entries) {
+  const key = `penginapan-hasa:mimi-billing:${monthKey}`;
+  FALLBACK_MIMI_BILLING.set(monthKey, entries);
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", key, JSON.stringify(entries), "EX", MIMI_BILLING_TTL_SECONDS],
+      ]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal menyimpan rekap penagihan Kak Mimi Redis:", error.message);
+  }
+}
+
+function parseMimiRoomReadyIntent(rawText, { isMimiSender = false, isGroup = false, devicePhone = "" } = {}) {
+  const clean = stripHaifaMention(rawText, devicePhone).trim();
+  if (!clean || clean.length > 140) return null;
+
+  const hasAlma = /\b(?:alma(?:heera|hira|hera)?|kamar\s*5)\b/i.test(clean);
+  const hasDena = /\b(?:dena(?:ya)?|deenaya|dina(?:ya)?|kamar\s*6)\b/i.test(clean);
+  const hasBoth = /\b(?:keduanya|kedua[\s-]?duanya|dua[\s-]?duanya|duanya|semua(?:nya)?|2\s*kamar|dua\s*kamar)\b/i.test(clean);
+  const hasNegative = /\b(?:belum|blm|ntar|nanti|bentar|sebentar|masih|sedang|lagi)\b/i.test(clean);
+  const hasDone = /\b(?:sudah|udah|sdh|udh|siap|beres|selesai|done|clear|bersih|dibersihkan|disiapkan)\b/i.test(clean);
+  const hasQuestion = /\?/.test(clean) || /\b(?:siapa|berapa|kapan|apakah|apa\s+ada|ada\s+(?:cek|check))\b/i.test(clean);
+  if (hasQuestion) return null;
+
+  if (hasNegative && (hasAlma || hasDena || hasBoth || /\b(?:kamar|bersih|dibersihkan|siap|disiapkan)\b/i.test(clean))) {
+    return { kind: "not_yet" };
+  }
+
+  if ((hasBoth || (hasAlma && hasDena)) && hasDone) {
+    return { kind: "ready", rooms: ["Almaheera", "Deenaya"] };
+  }
+  if (hasAlma && hasDone) {
+    return { kind: "ready", rooms: ["Almaheera"] };
+  }
+  if (hasDena && hasDone) {
+    return { kind: "ready", rooms: ["Deenaya"] };
+  }
+
+  if (
+    isMimiSender
+    && !isGroup
+    && /^(?:kamar(?:nya)?\s+)?(?:sudah|udah|sdh|udh)(?:\s+(?:haifa|hayfa|siap|bersih|dibersihkan|disiapkan|selesai|beres|ya+))?[.!🙏👍\s]*$/i.test(clean)
+  ) {
+    return { kind: "infer_today" };
+  }
+
+  return null;
+}
+
+function buildGuestRoomReadyMessage({ todayKey, guestName, roomCount, mimiWaTarget }) {
+  const todayLabel = formatBookingDate(todayKey);
+  const greetingName = guestName ? `Kak *${guestName}*` : "Kak";
+  const mimiLocal = formatLocalIndonesianPhone(mimiWaTarget) || "085754898215";
+  const mimiLink = mimiWaTarget ? `https://wa.me/${mimiWaTarget}` : "https://wa.me/6285754898215";
+  const readyPhrase = roomCount > 1
+    ? "*kedua kamar Anda sudah siap ditempati* ✅"
+    : "*kamar Anda sudah siap ditempati* ✅";
+
+  return [
+    `Halo ${greetingName}, saya *Haifa* (asisten Penginapan Hasa).`,
+    `Kabar baik untuk jadwal check-in hari ini (*${todayLabel}*): ${readyPhrase}`,
+    "",
+    `Lokasi / Rute Penginapan Hasa: ${ROUTE_URL}`,
+    "",
+    `Silakan hubungi *Kak Mimi* di *${mimiLocal}* (${mimiLink}) untuk informasi lebih lanjut ya. Terima kasih 🙏`,
+  ].join("\n");
+}
+
+async function notifyGuestsRoomsReady({
+  todayKey,
+  newlyConfirmedRooms,
+  allReadyRoomsToday,
+  bookings,
+  adminPhone,
+  mimiPhone,
+}) {
+  const excludedPhones = new Set([
+    formatIndonesianWaTarget(adminPhone),
+    formatIndonesianWaTarget(mimiPhone),
+  ].filter(Boolean));
+  const todayCheckIns = (bookings || []).filter((item) => item.checkInKey === todayKey);
+  const groupedByPhone = new Map();
+  const missingPhoneGuests = [];
+
+  for (const booking of todayCheckIns) {
+    const targetPhone = formatIndonesianWaTarget(booking.guestPhone);
+    if (!targetPhone || excludedPhones.has(targetPhone)) {
+      if (newlyConfirmedRooms.includes(booking.room)) {
+        missingPhoneGuests.push({
+          room: booking.room,
+          guestName: booking.guestName || "(Tanpa nama)",
+          reason: targetPhone ? "nomor milik admin/staf" : "nomor WA belum tercantum di Booking/Tamu",
+        });
+      }
+      continue;
+    }
+
+    if (!groupedByPhone.has(targetPhone)) {
+      groupedByPhone.set(targetPhone, {
+        targetPhone,
+        guestName: booking.guestName || "",
+        rooms: [],
+      });
+    }
+    const entry = groupedByPhone.get(targetPhone);
+    if (!entry.guestName && booking.guestName) entry.guestName = booking.guestName;
+    if (!entry.rooms.includes(booking.room)) entry.rooms.push(booking.room);
+  }
+
+  const notified = [];
+  const waitingOtherRoom = [];
+  const alreadyNotified = [];
+  const failed = [];
+  const mimiWaTarget = formatIndonesianWaTarget(mimiPhone || DEFAULT_MIMI_PHONE);
+
+  for (const entry of groupedByPhone.values()) {
+    const touchesConfirmed = entry.rooms.some((room) => newlyConfirmedRooms.includes(room));
+    if (!touchesConfirmed) continue;
+
+    const allGuestRoomsReady = entry.rooms.every((room) => allReadyRoomsToday.includes(room));
+    if (!allGuestRoomsReady) {
+      const remaining = entry.rooms.filter((room) => !allReadyRoomsToday.includes(room));
+      waitingOtherRoom.push({
+        target: entry.targetPhone,
+        guestName: entry.guestName,
+        readyRooms: entry.rooms.filter((room) => allReadyRoomsToday.includes(room)),
+        remainingRooms: remaining,
+      });
+      continue;
+    }
+
+    const dedupKey = `penginapan-hasa:guest-room-ready-sent:${todayKey}:${entry.targetPhone}`;
+    const canSend = await acquireAtomicLock(dedupKey, MIMI_DAILY_READY_TTL_SECONDS);
+    if (!canSend) {
+      alreadyNotified.push({
+        target: entry.targetPhone,
+        guestName: entry.guestName,
+        rooms: entry.rooms,
+      });
+      continue;
+    }
+
+    const message = buildGuestRoomReadyMessage({
+      todayKey,
+      guestName: entry.guestName,
+      roomCount: entry.rooms.length,
+      mimiWaTarget,
+    });
+    try {
+      await sendFonnteMessage(entry.targetPhone, message);
+      notified.push({
+        target: entry.targetPhone,
+        guestName: entry.guestName,
+        rooms: entry.rooms,
+      });
+    } catch (error) {
+      await releaseAtomicLock(dedupKey);
+      failed.push({
+        target: entry.targetPhone,
+        guestName: entry.guestName,
+        rooms: entry.rooms,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+
+  return {
+    notified,
+    waitingOtherRoom,
+    alreadyNotified,
+    missingPhoneGuests,
+    failed,
+  };
+}
+
+async function tryHandleMimiRoomReadyConfirmation({
+  rawText,
+  senderPhone,
+  senderName,
+  isMimiSender,
+  isStaffGroup,
+  isGroup,
+  devicePhone,
+}) {
+  if (!isMimiSender && !isStaffGroup) return null;
+  const intent = parseMimiRoomReadyIntent(rawText, { isMimiSender, isGroup, devicePhone });
+  if (!intent) return null;
+
+  const staffLabel = isMimiSender ? "Kak Mimi" : (senderName ? `Kak ${senderName}` : "Kak");
+  if (intent.kind === "not_yet") {
+    return `Baik ${staffLabel}, santai saja ya. Nanti kalau kamarnya sudah selesai disiapkan, cukup balas *alma sudah*, *dena sudah*, atau *keduanya sudah* 🙏`;
+  }
+
+  const todayKey = getSingkawangTodayKey();
+  const todayLabel = formatBookingDate(todayKey);
+  const timeLabel = getSingkawangTimeLabel();
+  const snapshot = await fetchDatabaseSnapshot({ includeGuests: true });
+  const todayRecord = snapshot.recordMap.get(todayKey);
+  const checkoutRoomsToday = todayRecord && Array.isArray(todayRecord.checkoutRooms) ? todayRecord.checkoutRooms : [];
+  const checkInRoomsToday = todayRecord && Array.isArray(todayRecord.checkInRooms) ? todayRecord.checkInRooms : [];
+  const activeRoomsToday = ROOM_NAMES.filter(
+    (room) => checkoutRoomsToday.includes(room) || checkInRoomsToday.includes(room),
+  );
+
+  const dailyState = await loadMimiDailyReadyState(todayKey);
+  let targetRooms = intent.rooms || [];
+
+  if (intent.kind === "infer_today") {
+    const remainingActive = activeRoomsToday.filter((room) => !dailyState.rooms.includes(room));
+    if (remainingActive.length === 1) {
+      targetRooms = remainingActive;
+    } else if (activeRoomsToday.length === 1) {
+      targetRooms = activeRoomsToday;
+    } else {
+      return `Terima kasih ${staffLabel} 🙏 Kamar mana yang sudah siap hari ini? Balas singkat saja: *alma sudah*, *dena sudah*, atau *keduanya sudah* ya.`;
+    }
+  }
+
+  const confirmedBy = isMimiSender ? "Kak Mimi" : (senderName || senderPhone || "Staf");
+  const newlyAddedRooms = [];
+  const nextRooms = Array.from(new Set([...dailyState.rooms, ...targetRooms]));
+  const nextEntries = Array.isArray(dailyState.entries) ? [...dailyState.entries] : [];
+
+  for (const room of targetRooms) {
+    if (!dailyState.rooms.includes(room)) {
+      newlyAddedRooms.push(room);
+      nextEntries.push({
+        room,
+        confirmedAt: timeLabel,
+        confirmedBy,
+        hadCheckout: checkoutRoomsToday.includes(room),
+        hadCheckIn: checkInRoomsToday.includes(room),
+      });
+    }
+  }
+
+  await saveMimiDailyReadyState(todayKey, {
+    date: todayKey,
+    rooms: nextRooms,
+    entries: nextEntries,
+  });
+
+  const monthKey = todayKey.slice(0, 7);
+  const monthlyEntries = await loadMonthlyMimiBilling(monthKey);
+  const updatedMonthly = [...monthlyEntries];
+  for (const room of targetRooms) {
+    const exists = updatedMonthly.some((item) => item.date === todayKey && item.room === room);
+    if (!exists) {
+      updatedMonthly.push({
+        date: todayKey,
+        dateLabel: todayLabel,
+        room,
+        confirmedAt: timeLabel,
+        confirmedBy,
+        hadCheckout: checkoutRoomsToday.includes(room),
+        hadCheckIn: checkInRoomsToday.includes(room),
+      });
+    }
+  }
+  await saveMonthlyMimiBilling(monthKey, updatedMonthly);
+
+  const adminPhone = getAdminPhone();
+  const mimiPhone = getMimiPhone();
+  const guestResult = await notifyGuestsRoomsReady({
+    todayKey,
+    newlyConfirmedRooms: targetRooms,
+    allReadyRoomsToday: nextRooms,
+    bookings: snapshot.bookings,
+    adminPhone,
+    mimiPhone,
+  });
+
+  const confirmedRoomsLabel = targetRooms.length > 1
+    ? `*${targetRooms.join(" dan ")}*`
+    : `*${targetRooms[0]}*`;
+
+  if (adminPhone) {
+    const guestReportLines = [
+      ...guestResult.notified.map((item) => (
+        `  - Terkirim ke *${item.guestName || item.target}* (${item.target}) — kamar ${item.rooms.join(" & ")} sudah siap ✅`
+      )),
+      ...guestResult.waitingOtherRoom.map((item) => (
+        `  - Menunggu kamar ${item.remainingRooms.join(" & ")} siap sebelum mengabari *${item.guestName || item.target}* (pesan 2 kamar)`
+      )),
+      ...guestResult.alreadyNotified.map((item) => (
+        `  - *${item.guestName || item.target}* sudah dikabari sebelumnya hari ini`
+      )),
+      ...guestResult.missingPhoneGuests.map((item) => (
+        `  - Belum terkirim ke *${item.guestName}* (kamar ${item.room}): ${item.reason}`
+      )),
+      ...guestResult.failed.map((item) => (
+        `  - Gagal kirim ke *${item.guestName || item.target}* (${item.target}): ${item.error}`
+      )),
+    ];
+    if (guestReportLines.length === 0) {
+      guestReportLines.push("  - Tidak ada tamu check-in hari ini untuk kamar tersebut.");
+    }
+
+    const adminReport = [
+      "*[Laporan Haifa · Konfirmasi Kamar Siap & Penagihan Kak Mimi]*",
+      `• Tanggal: *${todayLabel}* (${timeLabel})`,
+      `• Dikonfirmasi oleh: *${confirmedBy}*`,
+      `• Kamar dikonfirmasi siap: ${confirmedRoomsLabel} ✅`,
+      `• Total kamar siap hari ini: *${nextRooms.join(" & ")}* (${nextRooms.length} kamar)`,
+      `• Total tercatat bulan ${monthKey}: *${updatedMonthly.length} kamar*`,
+      "• Info ke tamu check-in hari ini:",
+      ...guestReportLines,
+    ].join("\n");
+
+    try {
+      await sendFonnteMessage(adminPhone, adminReport);
+    } catch (notifyError) {
+      console.error("Gagal mengirim laporan kamar siap ke Bang Arief:", notifyError.message);
+    }
+  }
+
+  const replyLines = [
+    `Terima kasih banyak ${staffLabel} 🙏 Konfirmasi kamar ${confirmedRoomsLabel} sudah Haifa catat dan teruskan ke Bang Arief untuk bantu penagihan ya ✅`,
+  ];
+
+  if (guestResult.notified.length > 0) {
+    replyLines.push("Haifa juga sudah menginfokan ke tamu check-in hari ini bahwa kamarnya sudah siap dan dapat menghubungi Kak Mimi untuk informasi lebih lanjut.");
+  } else if (guestResult.waitingOtherRoom.length > 0) {
+    const waitingRooms = guestResult.waitingOtherRoom.flatMap((item) => item.remainingRooms);
+    replyLines.push(`Karena tamu hari ini memesan 2 kamar, Haifa akan langsung menginfokan ke tamu setelah kamar *${Array.from(new Set(waitingRooms)).join(" & ")}* juga dikonfirmasi siap ya.`);
+  } else if (guestResult.missingPhoneGuests.length > 0) {
+    replyLines.push("Catatan: nomor WA tamu check-in hari ini belum tercantum di data, jadi sudah Haifa infokan ke Bang Arief.");
+  }
+
+  const remainingUnready = activeRoomsToday.filter((room) => !nextRooms.includes(room));
+  if (remainingUnready.length > 0) {
+    const hint = remainingUnready[0] === "Almaheera" ? "*alma sudah*" : "*dena sudah*";
+    replyLines.push(`Untuk kamar *${remainingUnready.join(" & ")}*, nanti kabari lagi (${hint}) kalau sudah siap ya.`);
+  }
+
+  return replyLines.join("\n");
+}
+
 function extractBankAccountNumbers(extraInfo) {
   const numbers = new Set();
   const envAccount = String(process.env.BRI_ACCOUNT_NUMBER || process.env.BANK_ACCOUNT_NUMBER || "").replace(/\D/g, "");
@@ -676,6 +1127,34 @@ function formatCopyableBankAccountReply(replyText, extraInfo) {
   return output.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+async function loadPendingFeedbackContext(senderPhone) {
+  if (!senderPhone) return null;
+  const key = `penginapan-hasa:wa-feedback-pending:${senderPhone}`;
+  const redis = getRedisConfig();
+  if (!redis) return null;
+  try {
+    const response = await fetch(`${redis.url}/get/${encodeURIComponent(key)}`, {
+      headers: { Authorization: `Bearer ${redis.token}` },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data && typeof data.result === "string") {
+      const parsed = JSON.parse(data.result);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch (error) {
+    console.error("Gagal membaca konteks permintaan saran tamu di Redis:", error.message);
+  }
+  return null;
+}
+
+async function clearPendingFeedbackContext(senderPhone) {
+  if (!senderPhone) return;
+  const key = `penginapan-hasa:wa-feedback-pending:${senderPhone}`;
+  await releaseAtomicLock(key);
+}
+
 function buildSystemInstruction(
   todayKey,
   extraInfo,
@@ -684,6 +1163,7 @@ function buildSystemInstruction(
     isMimi = false,
     isStaffGroup = false,
     isFirstMessage = false,
+    feedbackContext = null,
     senderName = "",
   } = {},
 ) {
@@ -721,6 +1201,7 @@ function buildSystemInstruction(
       "- Jika Bang Arief memerintahkan menghapus / membatalkan booking (misal: 'hapus booking Deenaya tgl 13 Des', 'hapus pesanan Hayfa', atau 'buka kunci kamar tgl 20 Des'), panggil tool `hapus_kunci_kamar`. Jika ditemukan lebih dari 1 data yang cocok dan Bang Arief belum menyebut kamar spesifik atau 'hapus keduanya', tampilkan daftar yang cocok (ID, kamar, nama, tanggal) dan minta konfirmasi dulu.",
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
+      "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
     ].join("\n")
     : "";
@@ -741,16 +1222,27 @@ function buildSystemInstruction(
       "- Setiap kali staf bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat. Jika menanyakan ketersediaan atau harga tanggal tertentu, gunakan `cek_kamar_dan_harga` atau `cek_tanggal_tersedia`.",
       "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar tim *bersiap-siap* menyambut tamu serta tetap cek air, listrik, dan memastikan WC dalam kondisi bersih.",
       "- Jika staf membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏*",
+      "- Untuk konfirmasi kamar sudah selesai disiapkan/dibersihkan (penagihan ke Bang Arief & info ke tamu), Kak Mimi cukup balas *alma sudah*, *dena sudah*, atau *keduanya sudah*.",
       "- BATASAN KEAMANAN PENTING: Jangan arahkan staf ke alur pembayaran tamu atau pesan pembuka tamu. Jika anggota grup staf selain Bang Arief meminta mengunci kamar, membuka kunci, atau menghapus/mengubah booking maupun mengecek mutasi BRImo, TOLAK DENGAN SOPAN dan sampaikan bahwa penguncian atau perubahan jadwal booking hanya boleh dilakukan langsung oleh *Bang Arief* (085787387758).",
     ].join("\n")
     : "";
 
-  const firstTurnLines = (!isAdmin && !isMimi && !isStaffGroup && isFirstMessage)
+  const firstTurnLines = (!isAdmin && !isMimi && !isStaffGroup && !feedbackContext && isFirstMessage)
     ? [
       "",
       "=== PESAN PEMBUKA (CHAT PERTAMA DARI TAMU INI) ===",
       "- Ini adalah pesan PERTAMA tamu dalam sesi ini. Perkenalkan diri singkat saja sebagai *Haifa, robot asisten Penginapan Hasa*, lalu langsung jawab pertanyaan tamu dengan ramah.",
       "- Tambahkan 1 kalimat penutup singkat: *Jika masih bingung dengan Haifa, silakan langsung hubungi Bang Arief di 085787387758 ya.*",
+    ].join("\n")
+    : "";
+
+  const feedbackLines = (!isAdmin && !isMimi && !isStaffGroup && feedbackContext)
+    ? [
+      "",
+      "=== KONTEKS PERMINTAAN SARAN TAMU ===",
+      `- Tamu ini baru saja menginap di Penginapan Hasa (check-out ${feedbackContext.dateLabel || feedbackContext.date || "hari ini"}) dan sebelumnya Haifa sudah mengirim pesan meminta saran perbaikan pelayanan.`,
+      "- Jika pesan tamu ini berisi saran, masukan, pujian, atau kritik terkait pengalaman menginap: balas dengan sangat sopan, singkat, dan hangat mengucapkan terima kasih serta sampaikan bahwa masukannya langsung Haifa teruskan ke Bang Arief sebagai bahan evaluasi perbaikan pelayanan Penginapan Hasa. JANGAN menawarkan booking/rekening jika tamu tidak meminta booking.",
+      "- Jika tamu justru menanyakan ketersediaan kamar atau ingin menginap/booking lagi, layani seperti biasa dengan memanggil tool cek kamar & harga.",
     ].join("\n")
     : "";
 
@@ -794,6 +1286,7 @@ function buildSystemInstruction(
     "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi; (b) SELALU panggil tool `laporkan_bukti_bayar` (sertakan check_in, check_out, jumlah_kamar, dan nama_tamu jika sudah diketahui dari chat!) agar sistem otomatis mengecek email resmi `BankBRI@bri.co.id` di Gmail Bang Arief; (c) Jika hasil tool `verified_via_brimo_gmail: true` dan `locked: true`, barulah nyatakan dengan sopan bahwa pembayaran sudah terverifikasi dan *kamarnya sudah aman* ✅ (jangan sebut nama kamar internal Almaheera/Deenaya), lalu sertakan HANYA link Rute Navigasi (`https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving`) saja — link Lokasi tidak perlu disertakan; (d) Jika hasil tool `locked: false` (belum ada mutasi cocok di Gmail atau masih perlu dicek manual), JANGAN katakan kamar sudah aman/terkunci — sampaikan dengan sopan bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief (`085787387758`) untuk dicek manual.",
     extraLines,
     firstTurnLines,
+    feedbackLines,
     staffLines,
     adminLines,
   ].join("\n");
@@ -1046,6 +1539,29 @@ async function executeToolCall(call, context) {
     return fetchRecentBrimoMutations();
   }
 
+  if (call.name === "lihat_rekap_kak_mimi") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief yang dapat melihat rekap penagihan Kak Mimi." };
+    }
+    const requestedMonth = String(args.bulan || "").trim();
+    const monthKey = /^\d{4}-\d{2}$/.test(requestedMonth)
+      ? requestedMonth
+      : getSingkawangTodayKey().slice(0, 7);
+    const entries = await loadMonthlyMimiBilling(monthKey);
+    const countByRoom = { Almaheera: 0, Deenaya: 0 };
+    for (const item of entries) {
+      if (item.room === "Almaheera") countByRoom.Almaheera += 1;
+      if (item.room === "Deenaya") countByRoom.Deenaya += 1;
+    }
+    return {
+      ok: true,
+      month: monthKey,
+      total_rooms_confirmed: entries.length,
+      count_by_room: countByRoom,
+      entries,
+    };
+  }
+
   if (call.name === "hapus_kunci_kamar") {
     if (!context.isAdmin) {
       return { ok: false, error: "Akses ditolak: hanya nomor Bang Arief yang dapat menghapus booking." };
@@ -1234,7 +1750,7 @@ async function generateHaifaReply(
   const fallbackReply = isStaffGroup ? STAFF_GROUP_ERROR_REPLY : SLOW_OR_ERROR_GUEST_REPLY;
 
   if (!process.env.GEMINI_API_KEY) {
-    return { replyText: fallbackReply, dealInfo: null, paymentProofInfo: null };
+    return { replyText: fallbackReply, dealInfo: null, paymentProofInfo: null, feedbackInfo: null };
   }
 
   const todayKey = getSingkawangTodayKey();
@@ -1242,12 +1758,16 @@ async function generateHaifaReply(
   const resolvedHistoryKey = historyKey || `penginapan-hasa:wa-chat:${senderPhone}`;
   const history = await loadChatHistory(resolvedHistoryKey);
   const isFirstMessage = history.length === 0;
+  const feedbackContext = (!isAdmin && !isMimi && !isStaffGroup)
+    ? await loadPendingFeedbackContext(senderPhone)
+    : null;
   const mediaInlineData = media && media.url ? await fetchMediaAsInlineData(media.url) : null;
   const systemInstruction = buildSystemInstruction(todayKey, snapshot.extraInfo, {
     isAdmin,
     isMimi,
     isStaffGroup,
     isFirstMessage,
+    feedbackContext,
     senderName,
   });
   const staffGroupReadTools = TOOL_DECLARATIONS.filter(
@@ -1285,6 +1805,7 @@ async function generateHaifaReply(
   let finalText = "";
   let dealInfo = null;
   let paymentProofInfo = null;
+  let usedBookingTool = false;
   const looksLikeDealMessage = /\b(memesan|pesan kamar|booking|book|deal|fix|jadi pesan|siap bayar|mau bayar|transfer|lunas|konfirmasi pemesanan)\b/i.test(userMessage);
   const geminiTimeoutMs = mediaInlineData ? 12000 : 10000;
 
@@ -1321,6 +1842,15 @@ async function generateHaifaReply(
       } catch (error) {
         console.error(`Gagal menjalankan tool ${call.name}:`, error);
         toolOutput = { ok: false, error: "Gagal mengakses database Google Sheets sementara ini." };
+      }
+
+      if (
+        call.name === "cek_kamar_dan_harga"
+        || call.name === "cek_tanggal_tersedia"
+        || call.name === "catat_pesanan_pending"
+        || call.name === "laporkan_bukti_bayar"
+      ) {
+        usedBookingTool = true;
       }
 
       if (call.name === "laporkan_bukti_bayar" && toolOutput && toolOutput.reported_to_admin) {
@@ -1395,6 +1925,19 @@ async function generateHaifaReply(
     contents.push({ role: "user", parts: responseParts });
   }
 
+  let feedbackInfo = null;
+  if (feedbackContext) {
+    await clearPendingFeedbackContext(senderPhone);
+    if (!dealInfo && !paymentProofInfo && !usedBookingTool) {
+      feedbackInfo = {
+        date: feedbackContext.date || "",
+        dateLabel: feedbackContext.dateLabel || "",
+        guestName: feedbackContext.guestName || senderName || "",
+        rooms: Array.isArray(feedbackContext.rooms) ? feedbackContext.rooms : [],
+      };
+    }
+  }
+
   const rawReply = finalText || fallbackReply;
   const reply = formatCopyableBankAccountReply(rawReply, snapshot.extraInfo);
   await saveChatHistory(resolvedHistoryKey, [
@@ -1402,7 +1945,7 @@ async function generateHaifaReply(
     { role: "user", text: userMessage },
     { role: "model", text: reply },
   ]);
-  return { replyText: reply, dealInfo, paymentProofInfo };
+  return { replyText: reply, dealInfo, paymentProofInfo, feedbackInfo };
 }
 
 async function syncFonnteGroups(token) {
@@ -1482,6 +2025,7 @@ async function notifyAdminAboutChat({
   replyText = "",
   dealInfo = null,
   paymentProofInfo = null,
+  feedbackInfo = null,
   errorMessage = "",
 }) {
   const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_NOTIFY_PHONE);
@@ -1582,6 +2126,17 @@ async function notifyAdminAboutChat({
       `• Hubungi tamu: https://wa.me/${senderPhone}`,
       "",
       "Balas *kunci* (atau *kunci Deenaya* / *kunci Almaheera*) untuk langsung mengunci kamar ini di kalender.",
+    ];
+  } else if (feedbackInfo) {
+    const stayRooms = feedbackInfo.rooms && feedbackInfo.rooms.length > 0
+      ? feedbackInfo.rooms.join(" & ")
+      : "-";
+    lines = [
+      "*[SARAN & MASUKAN TAMU · PENGINAPAN HASA]*",
+      `• Tamu: ${feedbackInfo.guestName ? `${feedbackInfo.guestName} (${senderPhone})` : guestLabel}`,
+      `• Riwayat inap: kamar ${stayRooms}${feedbackInfo.dateLabel ? ` (check-out ${feedbackInfo.dateLabel})` : ""}`,
+      `• Saran tamu: "${truncateForNotice(incomingText, 600)}"`,
+      `• Hubungi tamu: https://wa.me/${senderPhone}`,
     ];
   } else {
     const cooldownKey = `penginapan-hasa:wa-admin-notified:${senderPhone}`;
@@ -1877,6 +2432,27 @@ module.exports = async function handler(request, response) {
       }
     }
 
+    if ((isMimiSender || isStaffGroup) && !isAdminSender) {
+      const mimiReadyReply = await tryHandleMimiRoomReadyConfirmation({
+        rawText,
+        senderPhone,
+        senderName,
+        isMimiSender,
+        isStaffGroup,
+        isGroup,
+        devicePhone,
+      });
+      if (mimiReadyReply) {
+        await sendFonnteMessage(replyTarget, mimiReadyReply);
+        await saveChatHistory(historyKey, [
+          ...existingHistory,
+          { role: "user", text: incomingText },
+          { role: "model", text: mimiReadyReply },
+        ]);
+        return response.status(200).json({ ok: true, replied: true, mimi_room_ready: true });
+      }
+    }
+
     if (
       (isMimiSender || isStaffGroup)
       && !isAdminSender
@@ -1896,7 +2472,7 @@ module.exports = async function handler(request, response) {
       return response.status(200).json({ ok: true, replied: true, mimi_ack: true });
     }
 
-    const { replyText, dealInfo, paymentProofInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
+    const { replyText, dealInfo, paymentProofInfo, feedbackInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
       isAdmin: isAdminSender,
       isMimi: isMimiSender,
       isStaffGroup,
@@ -1913,6 +2489,7 @@ module.exports = async function handler(request, response) {
         replyText,
         dealInfo,
         paymentProofInfo,
+        feedbackInfo,
       });
     }
     return response.status(200).json({ ok: true, replied: true, is_group: isGroup });
