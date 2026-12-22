@@ -32,12 +32,14 @@ const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
 const PENDING_DEALS_TTL_SECONDS = 86400;
 const MIMI_DAILY_READY_TTL_SECONDS = 72000;
 const MIMI_BILLING_TTL_SECONDS = 7776000;
+const ADMIN_MODE_TTL_SECONDS = 21600;
 const STAFF_GROUPS_KEY = "penginapan-hasa:wa-staff-groups";
 const STAFF_GROUP_ERROR_REPLY = "Maaf, Haifa sedang terkendala mengakses data jadwal sebentar. Coba tanyakan lagi beberapa saat ya 🙏";
 const FALLBACK_MEMORY = new Map();
 const FALLBACK_DEDUP = new Map();
 const FALLBACK_MIMI_READY = new Map();
 const FALLBACK_MIMI_BILLING = new Map();
+const FALLBACK_ADMIN_MODE = new Map();
 let fallbackPendingDeals = [];
 let fallbackStaffGroups = [];
 
@@ -254,6 +256,44 @@ const ADMIN_TOOL_DECLARATIONS = [
           description: "Opsional: bulan dalam format YYYY-MM (misal 2026-12). Kosongkan untuk bulan ini.",
         },
       },
+    },
+  },
+  {
+    name: "kirim_pesan_custom",
+    description: "KHUSUS ADMIN (Bang Arief): Mengirim pesan WhatsApp custom atas permintaan Bang Arief kepada Kak Mimi atau tamu tertentu. SEBELUM memanggil tool ini, Haifa WAJIB memperbaiki, memperhalus, dan menyesuaikan bahasa pesan agar sopan, jelas, netral (tanpa salam keagamaan), dan rapi.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        tujuan_tipe: {
+          type: "STRING",
+          description: "Wajib salah satu: 'kak_mimi' (untuk staf Kak Mimi) atau 'tamu' (untuk tamu).",
+        },
+        pesan_rapi: {
+          type: "STRING",
+          description: "Isi pesan final siap kirim yang sudah dirapikan dan disesuaikan bahasanya oleh Haifa. Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten, boleh sebut nama kamar Almaheera/Deenaya, gunakan kata sopan 'siapkan kamar'. Untuk tamu: sapa sopan dengan 'Halo Kak ..., saya *Haifa* (asisten Penginapan Hasa).' dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya.",
+        },
+        nama_tamu: {
+          type: "STRING",
+          description: "Opsional (jika tujuan_tipe='tamu'): nama tamu untuk dicari nomor WA-nya di data Booking/Tamu/Pending_Booking.",
+        },
+        no_wa_tujuan: {
+          type: "STRING",
+          description: "Opsional (jika tujuan_tipe='tamu'): nomor WA tujuan jika disebutkan langsung oleh Bang Arief.",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional (jika tujuan_tipe='tamu'): nama kamar ('Almaheera' atau 'Deenaya') jika Bang Arief merujuk tamu berdasarkan kamar.",
+        },
+        tanggal: {
+          type: "STRING",
+          description: "Opsional (jika tujuan_tipe='tamu'): tanggal YYYY-MM-DD (default hari ini WIB) untuk mencocokkan tamu yang menginap / check-in / check-out.",
+        },
+        kirim_semua_cocok: {
+          type: "BOOLEAN",
+          description: "Opsional: set true HANYA jika Bang Arief secara eksplisit meminta mengirim ke semua tamu yang cocok.",
+        },
+      },
+      required: ["tujuan_tipe", "pesan_rapi"],
     },
   },
 ];
@@ -1246,6 +1286,84 @@ async function clearPendingFeedbackContext(senderPhone) {
   await releaseAtomicLock(key);
 }
 
+async function clearChatHistory(historyKey) {
+  if (!historyKey) return;
+  FALLBACK_MEMORY.delete(historyKey);
+  await releaseAtomicLock(historyKey);
+}
+
+async function loadAdminMode(adminPhone) {
+  if (!adminPhone) return "admin";
+  const key = `penginapan-hasa:wa-admin-mode:${adminPhone}`;
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      const response = await fetch(`${redis.url}/get/${encodeURIComponent(key)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.result === "guest") return "guest";
+        return "admin";
+      }
+    } catch (error) {
+      console.error("Gagal membaca mode admin Redis:", error.message);
+    }
+  }
+  const fallback = FALLBACK_ADMIN_MODE.get(adminPhone);
+  if (fallback && fallback.expiresAt > Date.now() && fallback.mode === "guest") {
+    return "guest";
+  }
+  return "admin";
+}
+
+async function saveAdminMode(adminPhone, mode) {
+  if (!adminPhone) return;
+  const key = `penginapan-hasa:wa-admin-mode:${adminPhone}`;
+  if (mode === "guest") {
+    FALLBACK_ADMIN_MODE.set(adminPhone, {
+      mode: "guest",
+      expiresAt: Date.now() + ADMIN_MODE_TTL_SECONDS * 1000,
+    });
+    const redis = getRedisConfig();
+    if (!redis) return;
+    try {
+      await fetch(`${redis.url}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${redis.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([
+          ["SET", key, "guest", "EX", ADMIN_MODE_TTL_SECONDS],
+        ]),
+        signal: AbortSignal.timeout(3500),
+      });
+    } catch (error) {
+      console.error("Gagal menyimpan mode admin Redis:", error.message);
+    }
+    return;
+  }
+
+  FALLBACK_ADMIN_MODE.delete(adminPhone);
+  await releaseAtomicLock(key);
+}
+
+function parseAdminModeCommand(rawText, devicePhone = "") {
+  const clean = stripHaifaMention(rawText, devicePhone).replace(/^\/+/, "").trim();
+  if (/^(?:(?:masuk|ganti|pindah|ubah|aktifkan|set)\s+)?(?:mode\s+tamu|simulasi\s+tamu|tes\s+tamu)$/i.test(clean)) {
+    return "guest";
+  }
+  if (/^(?:(?:kembali(?:\s+ke)?|masuk|ganti|pindah|ubah|aktifkan|set)\s+)?mode\s+admin$|^keluar\s+(?:dari\s+)?mode\s+tamu$/i.test(clean)) {
+    return "admin";
+  }
+  if (/^(?:cek\s+mode|mode\s+sekarang|status\s+mode)$/i.test(clean)) {
+    return "status";
+  }
+  return null;
+}
+
 function buildQuickStaffScheduleSection(todayKey, recordMap) {
   if (!recordMap || typeof recordMap.get !== "function") return "";
   const parseUtc = (key) => {
@@ -1322,6 +1440,8 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
+      "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
+      "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
     ].join("\n")
     : "";
@@ -1848,6 +1968,181 @@ async function executeToolCall(call, context) {
     return {
       ...locked,
       guest_notified: guestNotify,
+    };
+  }
+
+  if (call.name === "kirim_pesan_custom") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat mengirim pesan custom." };
+    }
+
+    const recipientType = String(args.tujuan_tipe || "").trim().toLowerCase();
+    const rawCustomMessage = String(args.pesan_rapi || "").trim();
+    if (!rawCustomMessage) {
+      return { ok: false, error: "Isi pesan yang akan dikirim masih kosong." };
+    }
+    const polishedMessage = formatCopyableBankAccountReply(rawCustomMessage, []);
+
+    if (recipientType === "kak_mimi" || recipientType === "mimi" || recipientType === "staf") {
+      const mimiTarget = formatIndonesianWaTarget(getMimiPhone() || DEFAULT_MIMI_PHONE);
+      if (!mimiTarget) {
+        return { ok: false, error: "Nomor WhatsApp Kak Mimi belum dikonfigurasi." };
+      }
+      await sendFonnteMessage(mimiTarget, polishedMessage);
+      return {
+        ok: true,
+        recipient_type: "kak_mimi",
+        sent_to: [{ name: "Kak Mimi", phone: mimiTarget }],
+        message_sent: polishedMessage,
+      };
+    }
+
+    if (recipientType !== "tamu") {
+      return { ok: false, error: "Tujuan harus berupa 'kak_mimi' atau 'tamu'." };
+    }
+
+    const explicitPhone = formatIndonesianWaTarget(args.no_wa_tujuan || "");
+    const requestedName = String(args.nama_tamu || "").trim();
+    const requestedRoomRaw = String(args.kamar || "").trim().toLowerCase();
+    const matchedRoom = ROOM_NAMES.find((room) => (
+      room.toLowerCase() === requestedRoomRaw
+      || ((requestedRoomRaw === "a" || requestedRoomRaw === "alma") && room === "Almaheera")
+      || ((requestedRoomRaw === "d" || requestedRoomRaw === "dena") && room === "Deenaya")
+    )) || "";
+    const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(String(args.tanggal || "").trim())
+      ? String(args.tanggal).trim()
+      : getSingkawangTodayKey();
+    const sendAllMatches = Boolean(args.kirim_semua_cocok);
+
+    if (explicitPhone) {
+      await sendFonnteMessage(explicitPhone, polishedMessage);
+      return {
+        ok: true,
+        recipient_type: "tamu",
+        sent_to: [{ name: requestedName || explicitPhone, phone: explicitPhone }],
+        message_sent: polishedMessage,
+      };
+    }
+
+    const adminPhone = formatIndonesianWaTarget(getAdminPhone());
+    const mimiPhone = formatIndonesianWaTarget(getMimiPhone());
+    const excludedPhones = new Set([adminPhone, mimiPhone].filter(Boolean));
+    const freshSnapshot = await fetchDatabaseSnapshot({ includeGuests: true, fresh: true });
+    const allBookings = Array.isArray(freshSnapshot.bookings) ? freshSnapshot.bookings : [];
+    const lowerName = requestedName.toLowerCase();
+
+    const matchesFilter = (booking) => {
+      if (matchedRoom && booking.room !== matchedRoom) return false;
+      if (lowerName && !String(booking.guestName || "").toLowerCase().includes(lowerName)) return false;
+      return true;
+    };
+
+    let matchedBookings = allBookings.filter((booking) => (
+      booking.checkInKey <= targetDate
+      && booking.checkOutKey >= targetDate
+      && matchesFilter(booking)
+    ));
+
+    if (matchedBookings.length === 0 && (lowerName || matchedRoom)) {
+      matchedBookings = allBookings
+        .filter(matchesFilter)
+        .sort((a, b) => b.checkIn - a.checkIn)
+        .slice(0, 6);
+    }
+
+    const recipientsMap = new Map();
+    const missingPhoneMatches = [];
+    for (const booking of matchedBookings) {
+      const phone = formatIndonesianWaTarget(booking.guestPhone);
+      if (!phone || excludedPhones.has(phone)) {
+        missingPhoneMatches.push({
+          name: booking.guestName || "(Tanpa nama)",
+          room: booking.room,
+          check_in: booking.checkInKey,
+          check_out: booking.checkOutKey,
+          reason: phone ? "nomor milik admin/staf" : "nomor WA belum tercantum di Booking/Tamu",
+        });
+        continue;
+      }
+      if (!recipientsMap.has(phone)) {
+        recipientsMap.set(phone, {
+          name: booking.guestName || phone,
+          phone,
+          rooms: [booking.room],
+          check_in: booking.checkInKey,
+          check_out: booking.checkOutKey,
+        });
+      } else {
+        const entry = recipientsMap.get(phone);
+        if (!entry.rooms.includes(booking.room)) entry.rooms.push(booking.room);
+      }
+    }
+
+    if (recipientsMap.size === 0 && lowerName) {
+      try {
+        const pendingRes = await fetchPendingBookingsFromSheet();
+        if (pendingRes.ok && Array.isArray(pendingRes.pending)) {
+          for (const row of pendingRes.pending) {
+            const rowName = String(row.Nama_Tamu || "").trim();
+            const phone = formatIndonesianWaTarget(row.No_WhatsApp || "");
+            if (rowName.toLowerCase().includes(lowerName) && phone && !excludedPhones.has(phone)) {
+              if (!recipientsMap.has(phone)) {
+                recipientsMap.set(phone, {
+                  name: rowName,
+                  phone,
+                  rooms: [],
+                  check_in: String(row.Check_in || ""),
+                  check_out: String(row.Check_out || ""),
+                });
+              }
+            }
+          }
+        }
+      } catch (lookupError) {
+        console.error("Gagal mencari tamu di Pending_Booking untuk pesan custom:", lookupError.message);
+      }
+    }
+
+    const recipients = Array.from(recipientsMap.values());
+    if (recipients.length === 0) {
+      return {
+        ok: false,
+        error: missingPhoneMatches.length > 0
+          ? "Tamu ditemukan di jadwal, tetapi nomor WhatsApp-nya belum tercantum di tab Booking/Tamu. Mohon sertakan nomor WA tamunya."
+          : "Tidak ditemukan tamu yang cocok di data Booking/Tamu/Pending_Booking. Mohon sebutkan nama tamu yang lebih spesifik atau sertakan nomor WA-nya.",
+        missing_phone_matches: missingPhoneMatches,
+      };
+    }
+
+    if (recipients.length > 1 && !sendAllMatches) {
+      return {
+        ok: false,
+        need_confirmation: true,
+        error: `Ditemukan ${recipients.length} tamu yang cocok. Mohon konfirmasi tamu mana yang ingin dikirimi pesan (atau sebutkan kirim ke semuanya).`,
+        candidates: recipients,
+      };
+    }
+
+    const sentTo = [];
+    const failed = [];
+    for (const recipient of recipients) {
+      try {
+        await sendFonnteMessage(recipient.phone, polishedMessage);
+        sentTo.push(recipient);
+      } catch (sendError) {
+        failed.push({
+          ...recipient,
+          error: sendError && sendError.message ? sendError.message : String(sendError),
+        });
+      }
+    }
+
+    return {
+      ok: sentTo.length > 0,
+      recipient_type: "tamu",
+      sent_to: sentTo,
+      failed,
+      message_sent: polishedMessage,
     };
   }
 
@@ -2534,12 +2829,53 @@ module.exports = async function handler(request, response) {
 
   const adminPhone = getAdminPhone();
   const mimiPhone = getMimiPhone();
-  const isAdminSender = Boolean(adminPhone && senderPhone && senderPhone === adminPhone);
+  const isRealAdminSender = Boolean(adminPhone && senderPhone && senderPhone === adminPhone);
   const isMimiSender = Boolean(mimiPhone && senderPhone && senderPhone === mimiPhone);
+  let isAdminSender = isRealAdminSender;
 
   try {
     let prefetchedSnapshot = null;
     let isStaffGroup = false;
+
+    const historyKey = isGroup
+      ? `penginapan-hasa:wa-chat:group:${replyTarget}`
+      : `penginapan-hasa:wa-chat:${senderPhone}`;
+
+    if (isRealAdminSender && !isGroup) {
+      const modeCommand = parseAdminModeCommand(rawText, devicePhone);
+      if (modeCommand === "guest") {
+        await Promise.all([
+          saveAdminMode(senderPhone, "guest"),
+          clearChatHistory(historyKey),
+        ]);
+        await sendFonnteMessage(
+          replyTarget,
+          "Siap Bang Arief, sekarang masuk *Mode Tamu* ✅\nRiwayat chat sudah direset agar persis seperti tamu baru. Silakan langsung chat seperti tamu untuk mengetes Haifa!\n\n_(Ketik *mode admin* kapan saja untuk kembali ke Mode Admin. Otomatis kembali ke Mode Admin setelah 6 jam.)_",
+        );
+        return response.status(200).json({ ok: true, replied: true, admin_mode: "guest" });
+      }
+      if (modeCommand === "admin") {
+        await Promise.all([
+          saveAdminMode(senderPhone, "admin"),
+          clearChatHistory(historyKey),
+        ]);
+        await sendFonnteMessage(
+          replyTarget,
+          "Siap Bang Arief, kembali ke *Mode Admin* ✅\nSemua fitur admin (kunci/hapus kamar, cek jadwal & mutasi BRImo, rekap Kak Mimi, serta kirim pesan custom ke Kak Mimi/tamu) sudah aktif kembali.",
+        );
+        return response.status(200).json({ ok: true, replied: true, admin_mode: "admin" });
+      }
+      const currentAdminMode = await loadAdminMode(senderPhone);
+      if (modeCommand === "status") {
+        const label = currentAdminMode === "guest" ? "*Mode Tamu* (simulasi tamu)" : "*Mode Admin*";
+        await sendFonnteMessage(
+          replyTarget,
+          `Status saat ini: ${label}.\nKetik *mode tamu* untuk simulasi jadi tamu, atau *mode admin* untuk kembali ke Mode Admin.`,
+        );
+        return response.status(200).json({ ok: true, replied: true, admin_mode: currentAdminMode });
+      }
+      isAdminSender = currentAdminMode !== "guest";
+    }
 
     if (isGroup) {
       const strippedCommand = stripHaifaMention(rawText, devicePhone).toLowerCase();
@@ -2598,9 +2934,6 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    const historyKey = isGroup
-      ? `penginapan-hasa:wa-chat:group:${replyTarget}`
-      : `penginapan-hasa:wa-chat:${senderPhone}`;
     const shouldCheckFeedback = !isAdminSender && !isMimiSender && !isStaffGroup;
     const [existingHistory, pendingFeedback] = await Promise.all([
       loadChatHistory(historyKey),
