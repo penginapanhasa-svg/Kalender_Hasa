@@ -127,7 +127,7 @@ function buildMimiReadyCheckMessage({ todayKey, roomsToCheck, checkoutRooms, che
   }
 
   return [
-    "Halo Kak Mimi, saya *Haifa* (asisten Penginapan Hasa) 🌷",
+    "Halo Kak Mimi 🌷",
     `Mohon konfirmasi untuk hari ini (*${todayLabel}*): apakah ${roomText} sudah selesai disiapkan/dibersihkan?`,
     ...contextNotes,
     "",

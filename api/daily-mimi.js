@@ -87,14 +87,14 @@ function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = []) {
 
   if (!hasCheckOut && !hasCheckIn) {
     return [
-      "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
+      "Selamat pagi Kak Mimi 🌷",
       `Informasi untuk hari ini (*${todayLabel}*):`,
       "Hari ini tidak ada kamar yang check-out maupun check-in ya Kak Mimi. Terima kasih banyak 🙏",
     ].join("\n");
   }
 
   const lines = [
-    "Selamat pagi Kak Mimi, saya *Haifa*, robot asisten Penginapan Hasa 🌷",
+    "Selamat pagi Kak Mimi 🌷",
     `Pengingat untuk hari ini (*${todayLabel}*):`,
   ];
 

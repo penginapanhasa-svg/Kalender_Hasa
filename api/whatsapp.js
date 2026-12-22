@@ -1127,6 +1127,18 @@ function formatCopyableBankAccountReply(replyText, extraInfo) {
   return output.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function isShortGuestAck(rawText) {
+  const clean = String(rawText || "").trim();
+  if (!clean || clean.length > 80) return false;
+  return /^(?:(?:oke?|okay|okeh|baik|siap|iya+|ya+|noted|sip+|mantap|terima\s*kasih(?:\s+banyak)?|terimakasih(?:\s+banyak)?|makasih(?:\s+banyak)?|makasi(?:\s+banyak)?|trimakasih|trims|thanks|thank\s*you|thx)(?:[\s,!]+(?:min|admin|kak|kakak|haifa|hayfa|bang|mbak|mas|ya+|dong|nih|banyak|infonya|info\s*nya|sama[\s-]*sama|terima\s*kasih|terimakasih|makasih|makasi|ok(?:e|ay)?|baik|siap|iya+|ya+))*)[.!🙏👍👌😊🙂\s]*$/i.test(clean);
+}
+
+function isAwaitingBookingConfirmation(lastModelTurn) {
+  const lastText = String(lastModelTurn && lastModelTurn.text ? lastModelTurn.text : "");
+  if (!lastText) return false;
+  return /\?|\b(?:ingin\s+dikunci|ingin\s+dipesan|jadi\s+pesan|atas\s+nama|nama\s+lengkap|berapa\s+kamar|bukti\s+(?:bayar|transfer)|no\.?\s*rekening|silakan\s+transfer)\b/i.test(lastText);
+}
+
 async function loadPendingFeedbackContext(senderPhone) {
   if (!senderPhone) return null;
   const key = `penginapan-hasa:wa-feedback-pending:${senderPhone}`;
@@ -1218,6 +1230,7 @@ function buildSystemInstruction(
       isStaffGroup
         ? `- Sapa dengan ramah (tanpa salam keagamaan)${senderName ? `, sebut nama *${senderName}* bila pas` : ""}, singkat, dan to the point.`
         : "- Sapa dengan ramah dan penuh hormat sebagai *Kak Mimi* (tanpa salam keagamaan).",
+      "- JANGAN memperkenalkan diri lagi sebagai robot/asisten Penginapan Hasa (Kak Mimi dan tim staf sudah mengenal Haifa); langsung ke inti pesan.",
       "- Khusus untuk tim staf internal, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*), status kosong/terisi tiap kamar, serta jadwal *check-in* dan *check-out*.",
       "- Setiap kali staf bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat. Jika menanyakan ketersediaan atau harga tanggal tertentu, gunakan `cek_kamar_dan_harga` atau `cek_tanggal_tersedia`.",
       "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar tim *bersiap-siap* menyambut tamu serta tetap cek air, listrik, dan memastikan WC dalam kondisi bersih.",
@@ -1284,6 +1297,7 @@ function buildSystemInstruction(
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
     "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi; (b) SELALU panggil tool `laporkan_bukti_bayar` (sertakan check_in, check_out, jumlah_kamar, dan nama_tamu jika sudah diketahui dari chat!) agar sistem otomatis mengecek email resmi `BankBRI@bri.co.id` di Gmail Bang Arief; (c) Jika hasil tool `verified_via_brimo_gmail: true` dan `locked: true`, barulah nyatakan dengan sopan bahwa pembayaran sudah terverifikasi dan *kamarnya sudah aman* ✅ (jangan sebut nama kamar internal Almaheera/Deenaya), lalu sertakan HANYA link Rute Navigasi (`https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving`) saja — link Lokasi tidak perlu disertakan; (d) Jika hasil tool `locked: false` (belum ada mutasi cocok di Gmail atau masih perlu dicek manual), JANGAN katakan kamar sudah aman/terkunci — sampaikan dengan sopan bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief (`085787387758`) untuk dicek manual.",
+    "13. Jika tamu hanya membalas singkat seperti 'oke min', 'baik min', 'siap', 'terima kasih', atau sejenisnya (dan BUKAN sedang menjawab konfirmasi booking/tanggal), cukup balas ramah & singkat: *Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami Kak Mimi di 085754898215 (https://wa.me/6285754898215) ya.*",
     extraLines,
     firstTurnLines,
     feedbackLines,
@@ -2470,6 +2484,26 @@ module.exports = async function handler(request, response) {
         { role: "model", text: mimiAckReply },
       ]);
       return response.status(200).json({ ok: true, replied: true, mimi_ack: true });
+    }
+
+    if (
+      !isAdminSender
+      && !isMimiSender
+      && !isStaffGroup
+      && !incomingMedia.hasMedia
+      && isShortGuestAck(rawText)
+      && !isAwaitingBookingConfirmation(lastModelTurn)
+    ) {
+      const mimiWaTarget = formatIndonesianWaTarget(mimiPhone || DEFAULT_MIMI_PHONE);
+      const mimiLocal = formatLocalIndonesianPhone(mimiWaTarget) || "085754898215";
+      const guestAckReply = `Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami *Kak Mimi* di *${mimiLocal}* (https://wa.me/${mimiWaTarget}) ya.`;
+      await sendFonnteMessage(replyTarget, guestAckReply);
+      await saveChatHistory(historyKey, [
+        ...existingHistory,
+        { role: "user", text: incomingText },
+        { role: "model", text: guestAckReply },
+      ]);
+      return response.status(200).json({ ok: true, replied: true, guest_ack: true });
     }
 
     const { replyText, dealInfo, paymentProofInfo, feedbackInfo } = await generateHaifaReply(incomingText, senderPhone, senderName, {
