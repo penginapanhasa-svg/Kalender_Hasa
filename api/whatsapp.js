@@ -1139,6 +1139,69 @@ function isAwaitingBookingConfirmation(lastModelTurn) {
   return /\?|\b(?:ingin\s+dikunci|ingin\s+dipesan|jadi\s+pesan|atas\s+nama|nama\s+lengkap|berapa\s+kamar|bukti\s+(?:bayar|transfer)|no\.?\s*rekening|silakan\s+transfer)\b/i.test(lastText);
 }
 
+function parseGuestSurveyChoice(rawText) {
+  const clean = String(rawText || "").trim();
+  if (!clean) return null;
+
+  const stripLeadingChoice = (text, regex) => text
+    .replace(regex, "")
+    .replace(/^[\s.,:;\-–—/!]+/, "")
+    .trim();
+
+  if (/\b(?:tidak|tdk|tak|kurang|krg|ga|gak|ngga|nggak|belum|blm)\s+puas\b/i.test(clean)) {
+    const note = stripLeadingChoice(
+      clean,
+      /^(?:3[\s.):\-]*)?(?:tidak|tdk|tak|kurang|krg|ga|gak|ngga|nggak|belum|blm)\s+puas\b/i,
+    );
+    return { rating: "Tidak Puas", badge: "⚠️", note };
+  }
+  if (/\b(?:sangat\s+puas|puas\s+(?:banget|bgt|sekali))\b/i.test(clean)) {
+    const note = stripLeadingChoice(
+      clean,
+      /^(?:1[\s.):\-]*)?(?:sangat\s+puas|puas\s+(?:banget|bgt|sekali))\b/i,
+    );
+    return { rating: "Sangat Puas", badge: "⭐", note };
+  }
+  if (/\bpuas\b/i.test(clean)) {
+    const note = stripLeadingChoice(clean, /^(?:2[\s.):\-]*)?puas\b/i);
+    return { rating: "Puas", badge: "👍", note };
+  }
+
+  const bookingUnitLookahead = /^\s*[123]\s*(?:kamar|malam|hari|orang|org|tgl|tanggal|des|desember|jan|januari|feb|februari|mar|maret|apr|april|mei|jun|juni|jul|juli|agu|agustus|sep|september|okt|oktober|nov|november)\b/i;
+  if (bookingUnitLookahead.test(clean)) return null;
+
+  const numMatch = /^\s*([123])(?:\s*[.):,\-–—]+\s*|\s+|$)(.*)$/.exec(clean);
+  if (!numMatch) return null;
+
+  const code = numMatch[1];
+  const note = String(numMatch[2] || "").trim();
+  if (code === "1") return { rating: "Sangat Puas", badge: "⭐", note };
+  if (code === "2") return { rating: "Puas", badge: "👍", note };
+  return { rating: "Tidak Puas", badge: "⚠️", note };
+}
+
+async function savePendingFeedbackContext(senderPhone, payload, ttlSeconds = 43200) {
+  if (!senderPhone) return;
+  const key = `penginapan-hasa:wa-feedback-pending:${senderPhone}`;
+  const redis = getRedisConfig();
+  if (!redis) return;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", key, JSON.stringify(payload), "EX", ttlSeconds],
+      ]),
+      signal: AbortSignal.timeout(3500),
+    });
+  } catch (error) {
+    console.error("Gagal memperbarui konteks permintaan saran tamu di Redis:", error.message);
+  }
+}
+
 async function loadPendingFeedbackContext(senderPhone) {
   if (!senderPhone) return null;
   const key = `penginapan-hasa:wa-feedback-pending:${senderPhone}`;
@@ -1252,9 +1315,9 @@ function buildSystemInstruction(
   const feedbackLines = (!isAdmin && !isMimi && !isStaffGroup && feedbackContext)
     ? [
       "",
-      "=== KONTEKS PERMINTAAN SARAN TAMU ===",
-      `- Tamu ini baru saja menginap di Penginapan Hasa (check-out ${feedbackContext.dateLabel || feedbackContext.date || "hari ini"}) dan sebelumnya Haifa sudah mengirim pesan meminta saran perbaikan pelayanan.`,
-      "- Jika pesan tamu ini berisi saran, masukan, pujian, atau kritik terkait pengalaman menginap: balas dengan sangat sopan, singkat, dan hangat mengucapkan terima kasih serta sampaikan bahwa masukannya langsung Haifa teruskan ke Bang Arief sebagai bahan evaluasi perbaikan pelayanan Penginapan Hasa. JANGAN menawarkan booking/rekening jika tamu tidak meminta booking.",
+      "=== KONTEKS SURVEI KEPUASAN & SARAN TAMU ===",
+      `- Tamu ini baru saja menginap di Penginapan Hasa (check-out ${feedbackContext.dateLabel || feedbackContext.date || "hari ini"}) dan sebelumnya Haifa mengirim survei kepuasan (pilihan: *Sangat Puas*, *Puas*, *Tidak Puas*) serta meminta saran perbaikan pelayanan.`,
+      "- Jika pesan tamu ini berisi penilaian, saran, masukan, pujian, atau kritik terkait pengalaman menginap: balas dengan sangat sopan, singkat, dan hangat mengucapkan terima kasih (atau mohon maaf jika ada keluhan) serta sampaikan bahwa masukannya langsung Haifa teruskan ke Bang Arief sebagai bahan evaluasi perbaikan pelayanan Penginapan Hasa. JANGAN menawarkan booking/rekening jika tamu tidak meminta booking.",
       "- Jika tamu justru menanyakan ketersediaan kamar atau ingin menginap/booking lagi, layani seperti biasa dengan memanggil tool cek kamar & harga.",
     ].join("\n")
     : "";
@@ -2145,11 +2208,17 @@ async function notifyAdminAboutChat({
     const stayRooms = feedbackInfo.rooms && feedbackInfo.rooms.length > 0
       ? feedbackInfo.rooms.join(" & ")
       : "-";
+    const header = feedbackInfo.rating
+      ? "*[SURVEI KEPUASAN TAMU · PENGINAPAN HASA]*"
+      : "*[SARAN & MASUKAN TAMU · PENGINAPAN HASA]*";
     lines = [
-      "*[SARAN & MASUKAN TAMU · PENGINAPAN HASA]*",
+      header,
+      ...(feedbackInfo.rating
+        ? [`• Penilaian: *${feedbackInfo.rating}* ${feedbackInfo.badge || ""}`.trim()]
+        : []),
       `• Tamu: ${feedbackInfo.guestName ? `${feedbackInfo.guestName} (${senderPhone})` : guestLabel}`,
       `• Riwayat inap: kamar ${stayRooms}${feedbackInfo.dateLabel ? ` (check-out ${feedbackInfo.dateLabel})` : ""}`,
-      `• Saran tamu: "${truncateForNotice(incomingText, 600)}"`,
+      `• ${feedbackInfo.rating ? "Pesan / Saran tamu" : "Saran tamu"}: "${truncateForNotice(feedbackInfo.note || incomingText, 600)}"`,
       `• Hubungi tamu: https://wa.me/${senderPhone}`,
     ];
   } else {
@@ -2484,6 +2553,62 @@ module.exports = async function handler(request, response) {
         { role: "model", text: mimiAckReply },
       ]);
       return response.status(200).json({ ok: true, replied: true, mimi_ack: true });
+    }
+
+    if (
+      !isAdminSender
+      && !isMimiSender
+      && !isStaffGroup
+      && !incomingMedia.hasMedia
+      && !isAwaitingBookingConfirmation(lastModelTurn)
+    ) {
+      const surveyMatch = parseGuestSurveyChoice(rawText);
+      if (surveyMatch) {
+        const pendingFeedback = await loadPendingFeedbackContext(senderPhone);
+        if (pendingFeedback) {
+          const hasNote = Boolean(surveyMatch.note);
+          let surveyReply;
+          if (surveyMatch.rating === "Tidak Puas") {
+            if (hasNote) {
+              await clearPendingFeedbackContext(senderPhone);
+              surveyReply = "Mohon maaf atas ketidaknyamanan yang Kakak alami 🙏 Penilaian *Tidak Puas* beserta masukan Kakak sudah langsung Haifa teruskan ke *Bang Arief* (`085787387758`) untuk segera dievaluasi dan diperbaiki. Terima kasih banyak atas kejujurannya 🙏";
+            } else {
+              await savePendingFeedbackContext(senderPhone, {
+                ...pendingFeedback,
+                rating: surveyMatch.rating,
+                awaitingFollowupNote: true,
+              });
+              surveyReply = "Mohon maaf atas ketidaknyamanan yang Kakak alami 🙏 Penilaian *Tidak Puas* sudah langsung Haifa sampaikan ke *Bang Arief* (`085787387758`) untuk segera dievaluasi. Jika berkenan, boleh bantu tuliskan singkat hal apa yang perlu kami perbaiki (atau boleh diabaikan jika sedang sibuk). Terima kasih banyak 🙏";
+            }
+          } else {
+            await clearPendingFeedbackContext(senderPhone);
+            surveyReply = `Terima kasih banyak atas penilaian *${surveyMatch.rating}*${hasNote ? " dan masukannya" : ""} Kak 🙏 Masukan ini sudah Haifa teruskan ke Bang Arief sebagai bahan peningkatan pelayanan Penginapan Hasa. Sampai jumpa kembali di Singkawang!`;
+          }
+
+          await sendFonnteMessage(replyTarget, surveyReply);
+          await saveChatHistory(historyKey, [
+            ...existingHistory,
+            { role: "user", text: incomingText },
+            { role: "model", text: surveyReply },
+          ]);
+          await notifyAdminAboutChat({
+            senderPhone,
+            senderName,
+            incomingText,
+            replyText: surveyReply,
+            feedbackInfo: {
+              date: pendingFeedback.date || "",
+              dateLabel: pendingFeedback.dateLabel || "",
+              guestName: pendingFeedback.guestName || senderName || "",
+              rooms: Array.isArray(pendingFeedback.rooms) ? pendingFeedback.rooms : [],
+              rating: surveyMatch.rating,
+              badge: surveyMatch.badge,
+              note: surveyMatch.note || incomingText,
+            },
+          });
+          return response.status(200).json({ ok: true, replied: true, guest_survey: surveyMatch.rating });
+        }
+      }
     }
 
     if (

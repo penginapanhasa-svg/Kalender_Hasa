@@ -132,7 +132,12 @@ function buildGuestFeedbackMessage({ guestName }) {
     `Halo ${greetingName}, saya *Haifa* (asisten Penginapan Hasa).`,
     "Terima kasih sudah menginap di Penginapan Hasa 🙏",
     "",
-    "Jika berkenan, boleh bantu berikan saran atau masukan singkat untuk perbaikan pelayanan dan kenyamanan kamar kami ke depannya?",
+    "Jika berkenan, bagaimana penilaian Kakak selama menginap di sini? Cukup balas angka atau pilihannya ya:",
+    "1. *Sangat Puas*",
+    "2. *Puas*",
+    "3. *Tidak Puas*",
+    "",
+    "Boleh juga sekalian tuliskan saran singkat untuk perbaikan pelayanan kami (misal: *1, kamar bersih & nyaman* atau *3, air agak kecil*).",
     "Pesan ini boleh diabaikan apabila Kakak sedang sibuk atau tidak bersedia menjawab. Terima kasih banyak 🙏",
   ].join("\n");
 }
