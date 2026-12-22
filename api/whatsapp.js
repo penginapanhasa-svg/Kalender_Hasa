@@ -15,7 +15,8 @@ const {
   fetchRecentBrimoMutations,
 } = require("../lib/hasa_bot");
 
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
+const FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
 const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
 const DEFAULT_MIMI_PHONE = "6285754898215";
 const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhasa.vercel.app").replace(/\/+$/, "");
@@ -24,7 +25,8 @@ const ROUTE_URL = "https://www.google.com/maps/dir/?api=1&destination=0.898158,1
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 1800;
 const DEDUP_TTL_SECONDS = 180;
-const SENDER_LOCK_TTL_SECONDS = 15;
+const SENDER_LOCK_TTL_SECONDS = 30;
+const SENDER_LOCK_WAIT_MS = 14000;
 const ADMIN_NOTIFY_COOLDOWN_SECONDS = 7200;
 const PENDING_DEALS_KEY = "penginapan-hasa:wa-pending-deals";
 const PENDING_DEALS_TTL_SECONDS = 86400;
@@ -364,6 +366,20 @@ async function acquireAtomicLock(key, ttlSeconds) {
   } catch (error) {
     console.error("Gagal memeriksa lock Redis:", error.message);
     return true;
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function acquireAtomicLockWithWait(key, ttlSeconds, maxWaitMs = SENDER_LOCK_WAIT_MS, pollMs = 700) {
+  const deadline = Date.now() + maxWaitMs;
+  while (true) {
+    const acquired = await acquireAtomicLock(key, ttlSeconds);
+    if (acquired) return true;
+    if (Date.now() >= deadline) return false;
+    await sleep(pollMs);
   }
 }
 
@@ -1369,10 +1385,19 @@ function buildSystemInstruction(
   ].join("\n");
 }
 
-async function callGemini(contents, systemInstruction, tools, timeoutMs = 10000) {
-  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
-  const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+async function callGeminiSingleAttempt(apiKey, model, contents, systemInstruction, tools, timeoutMs) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const requestBody = {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents,
+    generationConfig: {
+      temperature: 0.25,
+      maxOutputTokens: 1024,
+    },
+  };
+  if (Array.isArray(tools) && tools.length > 0) {
+    requestBody.tools = [{ functionDeclarations: tools }];
+  }
 
   const response = await fetch(url, {
     method: "POST",
@@ -1380,23 +1405,42 @@ async function callGemini(contents, systemInstruction, tools, timeoutMs = 10000)
       "Content-Type": "application/json",
       "x-goog-api-key": apiKey,
     },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents,
-      tools: [{ functionDeclarations: tools }],
-      generationConfig: {
-        temperature: 0.25,
-        maxOutputTokens: 420,
-      },
-    }),
+    body: JSON.stringify(requestBody),
     signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    throw new Error(`Gemini API status ${response.status}: ${errorText.slice(0, 240)}`);
+    const err = new Error(`Gemini API (${model}) status ${response.status}: ${errorText.slice(0, 240)}`);
+    err.status = response.status;
+    throw err;
   }
   return response.json();
+}
+
+async function callGemini(contents, systemInstruction, tools, timeoutMs = 15000) {
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  const primaryModel = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  const candidateModels = Array.from(new Set([primaryModel, ...FALLBACK_GEMINI_MODELS].filter(Boolean)));
+  let lastError = null;
+
+  for (let i = 0; i < candidateModels.length; i += 1) {
+    const model = candidateModels[i];
+    try {
+      return await callGeminiSingleAttempt(apiKey, model, contents, systemInstruction, tools, timeoutMs);
+    } catch (error) {
+      lastError = error;
+      const status = Number(error && error.status);
+      const isRetryable = !status || status === 404 || status === 429 || status >= 500;
+      console.error(`Percobaan Gemini gagal (${model}):`, error && error.message ? error.message : error);
+      if (!isRetryable) throw error;
+      if (i < candidateModels.length - 1) {
+        await sleep(500);
+      }
+    }
+  }
+
+  throw lastError || new Error("Gemini API tidak merespons.");
 }
 
 async function executeToolCall(call, context) {
@@ -1884,15 +1928,16 @@ async function generateHaifaReply(
   let paymentProofInfo = null;
   let usedBookingTool = false;
   const looksLikeDealMessage = /\b(memesan|pesan kamar|booking|book|deal|fix|jadi pesan|siap bayar|mau bayar|transfer|lunas|konfirmasi pemesanan)\b/i.test(userMessage);
-  const geminiTimeoutMs = mediaInlineData ? 12000 : 10000;
+  const geminiTimeoutMs = mediaInlineData ? 18000 : 15000;
 
-  for (let round = 0; round < 3; round += 1) {
-    const result = await callGemini(contents, systemInstruction, activeTools, geminiTimeoutMs);
+  for (let round = 0; round < 4; round += 1) {
+    const toolsForRound = round === 3 ? [] : activeTools;
+    const result = await callGemini(contents, systemInstruction, toolsForRound, geminiTimeoutMs);
     const candidate = result && result.candidates && result.candidates[0];
     const parts = (candidate && candidate.content && candidate.content.parts) || [];
 
     const functionCalls = parts.filter((part) => part.functionCall).map((part) => part.functionCall);
-    if (functionCalls.length === 0) {
+    if (functionCalls.length === 0 || round === 3) {
       finalText = parts
         .filter((part) => typeof part.text === "string")
         .map((part) => part.text)
@@ -2426,10 +2471,10 @@ module.exports = async function handler(request, response) {
   }
 
   const senderLockKey = `penginapan-hasa:wa-lock:${isGroup ? `group:${replyTarget}` : senderPhone}`;
-  const acquiredSenderLock = await acquireAtomicLock(senderLockKey, SENDER_LOCK_TTL_SECONDS);
+  const acquiredSenderLock = await acquireAtomicLockWithWait(senderLockKey, SENDER_LOCK_TTL_SECONDS, SENDER_LOCK_WAIT_MS);
   if (!acquiredSenderLock) {
-    console.info("Lewati webhook sementara pengirim sibuk:", { replyTarget, senderPhone, reason: "sender_busy" });
-    return response.status(200).json({ ok: true, ignored: true, reason: "sender_busy" });
+    console.info("Lewati webhook setelah menunggu antrean pengirim:", { replyTarget, senderPhone, reason: "sender_busy_timeout" });
+    return response.status(200).json({ ok: true, ignored: true, reason: "sender_busy_timeout" });
   }
 
   const adminPhone = getAdminPhone();
@@ -2654,19 +2699,27 @@ module.exports = async function handler(request, response) {
     return response.status(200).json({ ok: true, replied: true, is_group: isGroup });
   } catch (error) {
     console.error("Gagal memproses pesan WhatsApp:", error);
-    if (!isAdminSender) {
-      try {
+    const errorMsg = error && error.message ? error.message : String(error);
+    try {
+      if (isAdminSender) {
+        await sendFonnteMessage(
+          replyTarget,
+          `Maaf Bang Arief, Haifa sempat terkendala memproses pesan tadi (${truncateForNotice(errorMsg, 180)}). Coba kirim ulang sebentar lagi ya 🙏`,
+        );
+      } else {
         await sendFonnteMessage(replyTarget, isGroup ? STAFF_GROUP_ERROR_REPLY : SLOW_OR_ERROR_GUEST_REPLY);
-      } catch (fallbackSendError) {
-        console.error("Gagal mengirim pesan fallback:", fallbackSendError.message);
       }
+    } catch (fallbackSendError) {
+      console.error("Gagal mengirim pesan fallback:", fallbackSendError.message);
     }
-    await notifyAdminAboutChat({
-      senderPhone: isGroup ? `${senderPhone || "grup"} (${replyTarget})` : senderPhone,
-      senderName,
-      incomingText,
-      errorMessage: error && error.message ? error.message : String(error),
-    });
+    if (!isAdminSender) {
+      await notifyAdminAboutChat({
+        senderPhone: isGroup ? `${senderPhone || "grup"} (${replyTarget})` : senderPhone,
+        senderName,
+        incomingText,
+        errorMessage: errorMsg,
+      });
+    }
     return response.status(200).json({ ok: false, handled: true });
   } finally {
     await releaseAtomicLock(senderLockKey);
