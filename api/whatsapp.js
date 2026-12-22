@@ -15,8 +15,8 @@ const {
   fetchRecentBrimoMutations,
 } = require("../lib/hasa_bot");
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
-const FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"];
 const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
 const DEFAULT_MIMI_PHONE = "6285754898215";
 const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhasa.vercel.app").replace(/\/+$/, "");
@@ -1421,13 +1421,16 @@ function buildSystemInstruction(
 
 async function callGeminiSingleAttempt(apiKey, model, contents, systemInstruction, tools, timeoutMs) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const generationConfig = {
-    temperature: 0.25,
-    maxOutputTokens: 1024,
-  };
-  if (/^gemini-2\.5-flash/i.test(model)) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  }
+  const isGemini3 = /^gemini-3/i.test(model);
+  const generationConfig = isGemini3
+    ? {
+      maxOutputTokens: 1024,
+      thinkingConfig: { thinkingLevel: "MINIMAL" },
+    }
+    : {
+      temperature: 0.25,
+      maxOutputTokens: 1024,
+    };
   const requestBody = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
     contents,
@@ -1458,22 +1461,29 @@ async function callGeminiSingleAttempt(apiKey, model, contents, systemInstructio
 
 async function callGemini(contents, systemInstruction, tools, timeoutMs = 15000) {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
-  const primaryModel = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  const envModel = String(process.env.GEMINI_MODEL || "").trim();
+  const primaryModel = envModel && !/^gemini-2\./i.test(envModel)
+    ? envModel
+    : DEFAULT_GEMINI_MODEL;
   const candidateModels = Array.from(new Set([primaryModel, ...FALLBACK_GEMINI_MODELS].filter(Boolean)));
   let lastError = null;
 
   for (let i = 0; i < candidateModels.length; i += 1) {
     const model = candidateModels[i];
-    try {
-      return await callGeminiSingleAttempt(apiKey, model, contents, systemInstruction, tools, timeoutMs);
-    } catch (error) {
-      lastError = error;
-      const status = Number(error && error.status);
-      const isRetryable = !status || status === 404 || status === 429 || status >= 500;
-      console.error(`Percobaan Gemini gagal (${model}):`, error && error.message ? error.message : error);
-      if (!isRetryable) throw error;
-      if (i < candidateModels.length - 1) {
-        await sleep(500);
+    const maxAttemptsForModel = i === 0 ? 2 : 1;
+    for (let attempt = 0; attempt < maxAttemptsForModel; attempt += 1) {
+      try {
+        return await callGeminiSingleAttempt(apiKey, model, contents, systemInstruction, tools, timeoutMs);
+      } catch (error) {
+        lastError = error;
+        const status = Number(error && error.status);
+        const isRetryable = !status || status === 404 || status === 429 || status >= 500;
+        console.error(`Percobaan Gemini gagal (${model} #${attempt + 1}):`, error && error.message ? error.message : error);
+        if (!isRetryable) throw error;
+        if (status === 404) break;
+        if (attempt + 1 < maxAttemptsForModel || i < candidateModels.length - 1) {
+          await sleep(450);
+        }
       }
     }
   }
