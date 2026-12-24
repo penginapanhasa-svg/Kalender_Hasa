@@ -2,6 +2,7 @@ const {
   getSingkawangTodayKey,
   formatBookingDate,
   fetchDatabaseSnapshot,
+  sendFonnteMessageWithRetry,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_MIMI_PHONE = "6285754898215";
@@ -43,35 +44,27 @@ async function acquireDailyLock(todayKey) {
   }
 }
 
+async function releaseDailyLock(todayKey) {
+  const redis = getRedisConfig();
+  if (!redis) return;
+  const key = `penginapan-hasa:mimi-daily:${todayKey}`;
+  try {
+    await fetch(`${redis.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([["DEL", key]]),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (error) {
+    console.error("Gagal melepas daily lock Kak Mimi di Redis:", error.message);
+  }
+}
+
 async function sendFonnteMessage(target, message) {
-  const token = String(process.env.FONNTE_TOKEN || "").trim();
-  if (!token) {
-    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
-  }
-
-  const body = new URLSearchParams();
-  body.set("target", target);
-  body.set("message", message);
-
-  const response = await fetch("https://api.fonnte.com/send", {
-    method: "POST",
-    headers: {
-      Authorization: token,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: body.toString(),
-    signal: AbortSignal.timeout(10000),
-  });
-
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
-  }
-  const data = await response.json().catch(() => ({}));
-  if (data && data.status === false) {
-    throw new Error(`Fonnte menolak pengiriman: ${data.reason || "status false"}`);
-  }
-  return data;
+  return sendFonnteMessageWithRetry(target, message, { retries: 2, timeoutMs: 20000 });
 }
 
 function formatRoomNames(rooms) {
@@ -158,6 +151,7 @@ module.exports = async function handler(request, response) {
   const mimiPhone = normalizePhone(process.env.MIMI_PHONE || DEFAULT_MIMI_PHONE);
   const adminPhone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE || DEFAULT_ADMIN_PHONE);
 
+  let lockAcquired = false;
   try {
     const snapshot = await fetchDatabaseSnapshot();
     const todayRecord = snapshot.recordMap.get(todayKey);
@@ -192,6 +186,7 @@ module.exports = async function handler(request, response) {
           date: todayKey,
         });
       }
+      lockAcquired = true;
     }
 
     await sendFonnteMessage(mimiPhone, message);
@@ -206,6 +201,9 @@ module.exports = async function handler(request, response) {
     });
   } catch (error) {
     console.error("Gagal mengirim pengingat harian ke Kak Mimi:", error);
+    if (lockAcquired) {
+      await releaseDailyLock(todayKey);
+    }
     if (adminPhone && !isPreview) {
       try {
         await sendFonnteMessage(

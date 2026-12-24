@@ -2,6 +2,7 @@ const {
   getSingkawangTodayKey,
   formatBookingDate,
   fetchDatabaseSnapshot,
+  sendFonnteMessageWithRetry,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_ADMIN_PHONE = "6285787387758";
@@ -51,34 +52,7 @@ async function acquireDailyLock(todayKey) {
 }
 
 async function sendFonnteMessage(target, message) {
-  const token = String(process.env.FONNTE_TOKEN || "").trim();
-  if (!token) {
-    throw new Error("FONNTE_TOKEN belum dikonfigurasi di Environment Variables Vercel.");
-  }
-
-  const body = new URLSearchParams();
-  body.set("target", target);
-  body.set("message", message);
-
-  const response = await fetch("https://api.fonnte.com/send", {
-    method: "POST",
-    headers: {
-      Authorization: token,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: body.toString(),
-    signal: AbortSignal.timeout(10000),
-  });
-
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Fonnte API merespons ${response.status}: ${detail.slice(0, 200)}`);
-  }
-  const data = await response.json().catch(() => ({}));
-  if (data && data.status === false) {
-    throw new Error(`Fonnte menolak pengiriman: ${data.reason || "status false"}`);
-  }
-  return data;
+  return sendFonnteMessageWithRetry(target, message, { retries: 2, timeoutMs: 20000 });
 }
 
 function isAuthorizedRequest(request) {
