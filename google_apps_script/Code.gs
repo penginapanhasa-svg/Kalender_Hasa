@@ -1157,7 +1157,7 @@ function countSoldHasaRoomsInPeriod(spreadsheet, cleanPeriod, roomFilter) {
         break;
       }
     }
-    if (!resolvedRoom) resolvedRoom = ROOM_BY_NUMBER[roomNum] || "";
+    if (!resolvedRoom && !labelRoom) resolvedRoom = ROOM_BY_NUMBER[roomNum] || "";
     if (!resolvedRoom) continue;
     if (normalizedRoomFilter && resolvedRoom.toLowerCase() !== normalizedRoomFilter) continue;
 
@@ -1527,7 +1527,7 @@ function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
         break;
       }
     }
-    if (!resolvedRoom) {
+    if (!resolvedRoom && !labelRoom) {
       resolvedRoom = ROOM_BY_NUMBER[roomNum] || "";
     }
     if (!resolvedRoom) continue;
