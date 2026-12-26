@@ -4,6 +4,7 @@ const {
   getSingkawangTodayKey,
   formatBookingDate,
   fetchDatabaseSnapshot,
+  calculateRoomStayQuote,
   checkAvailabilityAndQuote,
   listUpcomingAvailability,
   savePendingBookingToSheet,
@@ -17,6 +18,7 @@ const {
   fetchExpensesFromSheet,
   deleteExpenseInSheet,
   fetchMonthlyRoomRecap,
+  fetchMonthlyIncomeRecap,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -196,6 +198,10 @@ const ADMIN_TOOL_DECLARATIONS = [
           type: "STRING",
           description: "Opsional: nomor WhatsApp tamu.",
         },
+        pembayaran_per_kamar: {
+          type: "INTEGER",
+          description: "Opsional: nominal pembayaran per kamar dalam rupiah bulat (misal 180000) jika Bang Arief menyebut harga khusus; kosongkan agar sistem otomatis mengisi tarif resmi.",
+        },
         catatan: {
           type: "STRING",
           description: "Opsional: catatan tambahan (misal Lunas).",
@@ -332,13 +338,17 @@ const ADMIN_TOOL_DECLARATIONS = [
   },
   {
     name: "lihat_pengeluaran",
-    description: "KHUSUS ADMIN (Bang Arief): Melihat daftar dan total pengeluaran dari tab Pengeluaran di Google Sheets pada bulan tertentu (default bulan ini).",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat daftar dan total pengeluaran dari tab Pengeluaran di Google Sheets pada bulan atau tahun tertentu (default bulan ini).",
     parameters: {
       type: "OBJECT",
       properties: {
         bulan: {
           type: "STRING",
-          description: "Opsional: bulan dalam format YYYY-MM (misal 2026-12). Kosongkan untuk bulan ini.",
+          description: "Opsional: bulan dalam format YYYY-MM (misal 2026-12) atau tahun YYYY (misal 2026). Kosongkan untuk bulan ini.",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional: filter kamar tertentu (misal 'Almaheera', 'Deenaya', 'Umum').",
         },
       },
     },
@@ -377,6 +387,23 @@ const ADMIN_TOOL_DECLARATIONS = [
         kamar: {
           type: "STRING",
           description: "Opsional: nama atau nomor kamar tertentu (misal 'Almaheera', 'Deenaya', 'B1', 'B2', 'B3', '5', '6'). Kosongkan jika ingin rekap semua kamar.",
+        },
+      },
+    },
+  },
+  {
+    name: "rekap_pemasukan",
+    description: "KHUSUS ADMIN (Bang Arief): Merekap total pemasukan/pendapatan dari kolom Pembayaran di tab Booking beserta rincian per kamar, jumlah booking yang kolom Pembayaran-nya belum diisi, perbandingan dengan total Pengeluaran, dan saldo bersih pada bulan (YYYY-MM) atau tahun (YYYY) tertentu.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        bulan: {
+          type: "STRING",
+          description: "Opsional: bulan format YYYY-MM (misal '2026-12') atau tahun format YYYY (misal '2026'). Kosongkan untuk bulan ini WIB.",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional: filter kamar tertentu (misal 'Almaheera', 'Deenaya', 'B1', 'B2', 'B3'). Kosongkan untuk rekap semua kamar.",
         },
       },
     },
@@ -746,12 +773,14 @@ async function tryQuickAdminLock(incomingText, payload, devicePhone = "") {
     roomsToLock = availability.availableRooms.slice(0, needed);
   }
 
+  const quoteForLock = calculateRoomStayQuote(deal.checkIn, deal.checkOut, roomsToLock.length);
   const locked = await lockRoomsInSheet({
     rooms: roomsToLock,
     check_in: deal.checkIn,
     check_out: deal.checkOut,
     nama: deal.nama || "",
     no_wa: deal.no_wa || "",
+    pembayaran_per_kamar: quoteForLock.ok ? quoteForLock.per_room_idr : 0,
     catatan: "Dikunci cepat oleh Bang Arief via perintah 'kunci'",
   });
 
@@ -1442,7 +1471,8 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
       "- Jika Bang Arief menanyakan rekap siapa saja pengguna/tamu kamar dalam 1 bulan pada kamar tertentu atau semua kamar (misal: 'rekap tamu kamar Almaheera bulan Desember', 'siapa saja yang pakai Deenaya bulan ini?', 'rekap penghuni B1 bulan November'), panggil tool `rekap_tamu_kamar` lalu tampilkan daftar yang rapi berisi nama tamu, tanggal check-in–check-out, jumlah malam, total booking, dan total malam terisi.",
-      "- Jika Bang Arief meminta mencatat pengeluaran (misal: 'catat pengeluaran perbaikan AC hari ini pergantian transistor 420.000', 'beli token listrik 100rb', dll.), segera panggil tool `catat_pengeluaran` (ubah nominal menjadi angka rupiah bulat seperti `420000`, tentukan kategori yang pas, default tanggal hari ini WIB). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
+      "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Tampilkan secara rapi: total pemasukan yang tercatat di kolom `Pembayaran` tab `Booking`, rincian per kamar, perbandingan dengan total pengeluaran (`Pengeluaran`) dan saldo bersih tercatat. PENTING: jika `missing_payment_count > 0`, sampaikan dengan jujur bahwa masih ada sekian booking yang kolom `Pembayaran`-nya belum terisi di sheet (sebutkan estimasi tarif resminya secara terpisah jika tersedia, jangan dicampur seolah sudah pasti terisi).",
+      "- Jika Bang Arief meminta mencatat pengeluaran (misal: 'catat pengeluaran perbaikan AC hari ini pergantian transistor 420.000', 'beli token listrik 100rb', dll.), segera panggil tool `catat_pengeluaran` dengan SELALU mengisi lengkap `kategori` (untuk kolom `Kategori Pengeluaran`, misal 'Perbaikan AC', 'Listrik & Air', 'Kebersihan', 'Perlengkapan', 'Operasional'), `keterangan` (rincian detailnya untuk kolom `Keterangan`), `nominal` angka rupiah bulat seperti `420000`, `kamar` ('Almaheera', 'Deenaya', atau 'Umum'), dan default tanggal hari ini WIB. Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
       "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
       "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
@@ -1740,6 +1770,7 @@ async function executeToolCall(call, context) {
             check_out: checkOut,
             nama: guestName,
             no_wa: context.senderPhone,
+            pembayaran_per_kamar: Math.round(totalIdr / Math.max(1, roomsToLock.length)),
             catatan: "Lunas (Auto-verifikasi Gmail BRImo)",
           });
         } catch (brimoError) {
@@ -1930,12 +1961,19 @@ async function executeToolCall(call, context) {
       }
     }
 
+    const explicitPaymentPerRoom = Math.round(Number(args.pembayaran_per_kamar) || 0);
+    const quoteForLock = calculateRoomStayQuote(args.check_in, args.check_out, roomsToLock.length);
+    const paymentPerRoom = explicitPaymentPerRoom > 0
+      ? explicitPaymentPerRoom
+      : (quoteForLock.ok ? quoteForLock.per_room_idr : 0);
+
     const locked = await lockRoomsInSheet({
       rooms: roomsToLock,
       check_in: args.check_in,
       check_out: args.check_out,
       nama: guestName,
       no_wa: guestPhone,
+      pembayaran_per_kamar: paymentPerRoom,
       catatan: String(args.catatan || "Dikunci oleh Bang Arief via Haifa").trim(),
     });
     if (!locked.ok) return locked;
@@ -2175,10 +2213,11 @@ async function executeToolCall(call, context) {
     if (!context.isAdmin) {
       return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat melihat data pengeluaran." };
     }
-    const month = /^\d{4}-\d{2}$/.test(String(args.bulan || "").trim())
-      ? String(args.bulan).trim()
+    const rawPeriod = String(args.bulan || "").trim();
+    const month = /^(\d{4}-\d{2}|\d{4})$/.test(rawPeriod)
+      ? rawPeriod
       : getSingkawangTodayKey().slice(0, 7);
-    return fetchExpensesFromSheet(month);
+    return fetchExpensesFromSheet(month, String(args.kamar || "").trim());
   }
 
   if (call.name === "hapus_pengeluaran") {
@@ -2200,6 +2239,20 @@ async function executeToolCall(call, context) {
       ? String(args.bulan).trim()
       : getSingkawangTodayKey().slice(0, 7);
     return fetchMonthlyRoomRecap({
+      month,
+      room: String(args.kamar || "").trim(),
+    });
+  }
+
+  if (call.name === "rekap_pemasukan") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat melihat rekap pemasukan." };
+    }
+    const rawPeriod = String(args.bulan || "").trim();
+    const month = /^(\d{4}-\d{2}|\d{4})$/.test(rawPeriod)
+      ? rawPeriod
+      : getSingkawangTodayKey().slice(0, 7);
+    return fetchMonthlyIncomeRecap({
       month,
       room: String(args.kamar || "").trim(),
     });

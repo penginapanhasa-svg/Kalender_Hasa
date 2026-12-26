@@ -416,6 +416,87 @@ function normalizePhoneCompare(value) {
   return digits;
 }
 
+function parseIndonesianAmount(raw) {
+  if (typeof raw === "number") {
+    return isNaN(raw) ? 0 : Math.round(raw);
+  }
+  let text = String(raw || "").trim();
+  if (!text) return 0;
+  const isNegative = /^-/.test(text);
+  if (/,\d{1,2}$/.test(text)) {
+    text = text.replace(/,\d{1,2}$/, "");
+  } else if (/\.\d{1,2}$/.test(text) && !/\.\d{3}$/.test(text)) {
+    text = text.replace(/\.\d{1,2}$/, "");
+  }
+  const digits = text.replace(/\D/g, "");
+  if (!digits) return 0;
+  const num = Number(digits);
+  if (isNaN(num)) return 0;
+  return isNegative ? -num : num;
+}
+
+function getExpenseColumnIndexes(headers) {
+  const normalizedHeaders = headers.map(normalizeHeaderKey);
+  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
+  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
+  let catCol = findColumnByAliases(headers, [
+    "kategori_pengeluaran",
+    "kategori",
+    "jenis_pengeluaran",
+    "jenis",
+    "pos_pengeluaran",
+    "pos",
+    "category",
+  ]);
+  if (catCol === -1) {
+    for (let i = 0; i < normalizedHeaders.length; i += 1) {
+      if (normalizedHeaders[i].indexOf("kategori") === 0 || normalizedHeaders[i].indexOf("jenis") === 0) {
+        catCol = i;
+        break;
+      }
+    }
+  }
+  let descCol = findColumnByAliases(headers, [
+    "keterangan",
+    "keterangan_pengeluaran",
+    "uraian",
+    "deskripsi",
+    "rincian",
+    "detail",
+    "item",
+    "nama_pengeluaran",
+    "pengeluaran",
+    "catatan",
+    "notes",
+  ]);
+  if (descCol === -1) {
+    for (let i = 0; i < normalizedHeaders.length; i += 1) {
+      if (i === catCol || i === idCol || i === dateCol) continue;
+      if (
+        normalizedHeaders[i].indexOf("keterangan") !== -1
+        || normalizedHeaders[i].indexOf("rincian") !== -1
+        || normalizedHeaders[i].indexOf("uraian") !== -1
+        || normalizedHeaders[i].indexOf("deskripsi") !== -1
+      ) {
+        descCol = i;
+        break;
+      }
+    }
+  }
+  const amountCol = findColumnByAliases(headers, ["nominal", "nominal_idr", "jumlah", "biaya", "harga", "total", "nilai", "amount"]);
+  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_catat", "waktu_masuk", "timestamp", "created_at"]);
+  return { idCol, dateCol, catCol, descCol, amountCol, roomCol, timeCol };
+}
+
+function normalizeRoomFilterName(roomFilter) {
+  const raw = String(roomFilter || "").trim().toLowerCase();
+  if (!raw) return "";
+  if (raw === "a" || raw === "alma" || raw === "5") return "almaheera";
+  if (raw === "d" || raw === "dena" || raw === "6") return "deenaya";
+  return raw;
+}
+
 function findLastPopulatedRow(sheet, colIndexes) {
   const maxRow = sheet.getLastRow();
   if (maxRow < 2) return 1;
@@ -563,6 +644,10 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
     "wa",
   ]);
   const noteCol = findColumnByAliases(headers, ["catatan", "keterangan", "notes"]);
+  const payCol = findColumnByAliases(headers, ["pembayaran", "bayar", "nominal_pembayaran"]);
+  const durationCol = findColumnByAliases(headers, ["durasi_malam", "lama_malam", "durasi"]);
+  const monthCol = findColumnByAliases(headers, ["bulan_tahun", "bulantahun"]);
+  const classCol = findColumnByAliases(headers, ["klasifikasi"]);
 
   if (checkInCol === -1 || checkOutCol === -1) {
     return { ok: false, error: "Kolom Check_in atau Check_out tidak ditemukan pada tab Booking." };
@@ -575,6 +660,13 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
   const existingBookingDateFormat = bookingDateCol !== -1 && sheet.getLastRow() >= 2
     ? sheet.getRange(sheet.getLastRow(), bookingDateCol + 1).getNumberFormat() || "dd/mm/yyyy"
     : "dd/mm/yyyy";
+  const dayMs = 86400000;
+  const nights = Math.max(1, Math.round((checkOutDate.getTime() - checkInDate.getTime()) / dayMs));
+  const monthStartDate = new Date(checkInDate.getFullYear(), checkInDate.getMonth(), 1);
+  const klasifikasi = nights <= 2
+    ? "Harian"
+    : (nights <= 6 ? "3 Harian" : (nights <= 14 ? "Mingguan" : "Bulanan"));
+  const paymentPerRoom = parseIndonesianAmount(payload.pembayaran_per_kamar);
 
   const insertedRows = [];
   const lockedRooms = [];
@@ -612,6 +704,32 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
       hpCell.setValue(String(payload.no_wa).trim());
     }
     if (noteCol !== -1 && payload.catatan) sheet.getRange(targetRow, noteCol + 1).setValue(String(payload.catatan).trim());
+    if (payCol !== -1 && paymentPerRoom > 0) {
+      const payCell = sheet.getRange(targetRow, payCol + 1);
+      if (!payCell.getFormula()) {
+        payCell.setValue(paymentPerRoom);
+        payCell.setNumberFormat('"Rp"#,##0');
+      }
+    }
+    if (durationCol !== -1) {
+      const durCell = sheet.getRange(targetRow, durationCol + 1);
+      if (!durCell.getFormula() && String(durCell.getValue() || "").trim() === "") {
+        durCell.setValue(nights);
+      }
+    }
+    if (monthCol !== -1) {
+      const monthCell = sheet.getRange(targetRow, monthCol + 1);
+      if (!monthCell.getFormula() && String(monthCell.getValue() || "").trim() === "") {
+        monthCell.setValue(monthStartDate);
+        monthCell.setNumberFormat("dd/mm/yyyy");
+      }
+    }
+    if (classCol !== -1) {
+      const classCell = sheet.getRange(targetRow, classCol + 1);
+      if (!classCell.getFormula() && String(classCell.getValue() || "").trim() === "") {
+        classCell.setValue(klasifikasi);
+      }
+    }
 
     insertedRows.push(targetRow);
     lockedRooms.push(roomName);
@@ -805,6 +923,8 @@ function verifyAndLockBrimo(spreadsheet, payload) {
 
     const lockResult = lockRoomsInBookingSheet(spreadsheet, {
       ...payload,
+      pembayaran_per_kamar: parseIndonesianAmount(payload.pembayaran_per_kamar)
+        || Math.round(expectedAmountIdr / Math.max(1, rooms.length)),
       catatan: payload.catatan || ("Auto-terkunci via Gmail BRImo (" + chosen.transferTimeText + ")"),
     });
     if (!lockResult || !lockResult.ok) {
@@ -854,13 +974,12 @@ function getOrCreateExpenseSheet(spreadsheet) {
   if (!sheet) {
     sheet = spreadsheet.insertSheet(EXPENSE_SHEET_NAME);
     const headers = [
-      "ID",
-      "Tanggal",
-      "Kategori",
+      "Id",
+      "Kategori Pengeluaran",
       "Keterangan",
-      "Nominal",
       "Kamar",
-      "Waktu_Catat",
+      "Nominal",
+      "Tanggal",
     ];
     sheet.appendRow(headers);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
@@ -870,7 +989,7 @@ function getOrCreateExpenseSheet(spreadsheet) {
 }
 
 function recordExpenseInSheet(spreadsheet, payload) {
-  const nominal = Number(String(payload.nominal || "").replace(/[^\d.-]/g, ""));
+  const nominal = parseIndonesianAmount(payload.nominal);
   if (!nominal || isNaN(nominal) || nominal <= 0) {
     return { ok: false, error: "Nominal pengeluaran harus berupa angka lebih dari 0." };
   }
@@ -891,35 +1010,35 @@ function recordExpenseInSheet(spreadsheet, payload) {
   const sheet = getOrCreateExpenseSheet(spreadsheet);
   const lastCol = Math.max(1, sheet.getLastColumn());
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const cols = getExpenseColumnIndexes(headers);
 
-  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
-  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
-  const catCol = findColumnByAliases(headers, ["kategori", "jenis", "pos", "category"]);
-  const descCol = findColumnByAliases(headers, ["keterangan", "uraian", "deskripsi", "item", "pengeluaran", "catatan", "notes"]);
-  const amountCol = findColumnByAliases(headers, ["nominal", "jumlah", "biaya", "harga", "total", "nilai", "amount", "nominal_idr"]);
-  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
-  const timeCol = findColumnByAliases(headers, ["waktu_catat", "waktu_masuk", "timestamp", "created_at"]);
-
-  const targetRow = findLastPopulatedRow(sheet, [idCol, dateCol, descCol, amountCol]) + 1;
+  const targetRow = findLastPopulatedRow(sheet, [
+    cols.idCol,
+    cols.catCol,
+    cols.descCol,
+    cols.roomCol,
+    cols.amountCol,
+    cols.dateCol,
+  ]) + 1;
   let generatedId = "";
-  if (idCol !== -1) {
-    generatedId = String(generateNextBookingId(sheet, idCol, 0));
-    sheet.getRange(targetRow, idCol + 1).setValue(generatedId);
+  if (cols.idCol !== -1) {
+    generatedId = String(generateNextBookingId(sheet, cols.idCol, 0));
+    sheet.getRange(targetRow, cols.idCol + 1).setValue(generatedId);
   }
-  if (dateCol !== -1) {
-    const dateCell = sheet.getRange(targetRow, dateCol + 1);
-    dateCell.setValue(tanggalDate);
-    dateCell.setNumberFormat("dd/mm/yyyy");
-  }
-  if (catCol !== -1) sheet.getRange(targetRow, catCol + 1).setValue(kategori);
-  if (descCol !== -1) sheet.getRange(targetRow, descCol + 1).setValue(keterangan);
-  if (amountCol !== -1) {
-    const amountCell = sheet.getRange(targetRow, amountCol + 1);
+  if (cols.catCol !== -1) sheet.getRange(targetRow, cols.catCol + 1).setValue(kategori);
+  if (cols.descCol !== -1) sheet.getRange(targetRow, cols.descCol + 1).setValue(keterangan);
+  if (cols.roomCol !== -1) sheet.getRange(targetRow, cols.roomCol + 1).setValue(kamar);
+  if (cols.amountCol !== -1) {
+    const amountCell = sheet.getRange(targetRow, cols.amountCol + 1);
     amountCell.setValue(Math.round(nominal));
     amountCell.setNumberFormat("#,##0");
   }
-  if (roomCol !== -1) sheet.getRange(targetRow, roomCol + 1).setValue(kamar);
-  if (timeCol !== -1) sheet.getRange(targetRow, timeCol + 1).setValue(waktuCatat);
+  if (cols.dateCol !== -1) {
+    const dateCell = sheet.getRange(targetRow, cols.dateCol + 1);
+    dateCell.setValue(tanggalDate);
+    dateCell.setNumberFormat("dd/mm/yyyy");
+  }
+  if (cols.timeCol !== -1) sheet.getRange(targetRow, cols.timeCol + 1).setValue(waktuCatat);
 
   return {
     ok: true,
@@ -934,51 +1053,52 @@ function recordExpenseInSheet(spreadsheet, payload) {
   };
 }
 
-function readExpenses(spreadsheet, monthFilter) {
+function readExpenses(spreadsheet, monthFilter, roomFilter) {
   const sheet = findSheetCaseInsensitive(spreadsheet, EXPENSE_SHEET_NAME);
+  const cleanPeriod = /^(\d{4}-\d{2}|\d{4})$/.test(String(monthFilter || "").trim())
+    ? String(monthFilter).trim()
+    : "";
+  const rawRoomFilter = String(roomFilter || "").trim();
+  const normalizedRoomFilter = normalizeRoomFilterName(rawRoomFilter);
+
   if (!sheet || sheet.getLastRow() < 2) {
-    return { items: [], total_idr: 0, count: 0, month: monthFilter || "" };
+    return { items: [], total_idr: 0, count: 0, month: cleanPeriod, room_filter: rawRoomFilter };
   }
 
   const values = sheet.getDataRange().getValues();
-  const headers = values[0];
-  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
-  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
-  const catCol = findColumnByAliases(headers, ["kategori", "jenis", "pos", "category"]);
-  const descCol = findColumnByAliases(headers, ["keterangan", "uraian", "deskripsi", "item", "pengeluaran", "catatan", "notes"]);
-  const amountCol = findColumnByAliases(headers, ["nominal", "jumlah", "biaya", "harga", "total", "nilai", "amount", "nominal_idr"]);
-  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
-
-  const cleanMonth = /^\d{4}-\d{2}$/.test(String(monthFilter || "").trim())
-    ? String(monthFilter).trim()
-    : "";
+  const cols = getExpenseColumnIndexes(values[0]);
 
   const items = [];
   let totalIdr = 0;
   for (let i = 1; i < values.length; i += 1) {
     const row = values[i];
-    const tanggal = dateCol === -1 ? "" : formatCellDate(row[dateCol]);
-    const keterangan = descCol === -1 ? "" : String(row[descCol] || "").trim();
-    const rawAmount = amountCol === -1 ? 0 : row[amountCol];
-    const nominal = typeof rawAmount === "number"
-      ? Math.round(rawAmount)
-      : Number(String(rawAmount || "0").replace(/[^\d.-]/g, "")) || 0;
-    if (!keterangan && nominal <= 0) continue;
-    if (cleanMonth && tanggal.indexOf(cleanMonth) !== 0) continue;
+    const tanggal = cols.dateCol === -1 ? "" : formatCellDate(row[cols.dateCol]);
+    const kategori = cols.catCol === -1 ? "" : String(row[cols.catCol] || "").trim();
+    const keterangan = cols.descCol === -1 ? "" : String(row[cols.descCol] || "").trim();
+    const kamar = cols.roomCol === -1 ? "" : String(row[cols.roomCol] || "").trim();
+    const rawAmount = cols.amountCol === -1 ? 0 : row[cols.amountCol];
+    const nominal = parseIndonesianAmount(rawAmount);
+    if (!keterangan && !kategori && nominal <= 0) continue;
+    if (cleanPeriod && tanggal.indexOf(cleanPeriod) !== 0) continue;
+    if (normalizedRoomFilter) {
+      const lowerRoom = kamar.toLowerCase();
+      if (lowerRoom !== normalizedRoomFilter && lowerRoom.indexOf(normalizedRoomFilter) === -1) continue;
+    }
 
     totalIdr += nominal;
     items.push({
-      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      id: cols.idCol === -1 ? "" : String(row[cols.idCol] || "").trim(),
       tanggal,
-      kategori: catCol === -1 ? "" : String(row[catCol] || "").trim(),
+      kategori,
       keterangan,
       nominal,
-      kamar: roomCol === -1 ? "" : String(row[roomCol] || "").trim(),
+      kamar,
     });
   }
 
   return {
-    month: cleanMonth,
+    month: cleanPeriod,
+    room_filter: rawRoomFilter,
     count: items.length,
     total_idr: totalIdr,
     items: items.reverse().slice(0, 50),
@@ -999,31 +1119,30 @@ function deleteExpenseFromSheet(spreadsheet, payload) {
   }
 
   const values = sheet.getDataRange().getValues();
-  const headers = values[0];
-  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
-  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
-  const descCol = findColumnByAliases(headers, ["keterangan", "uraian", "deskripsi", "item", "pengeluaran", "catatan", "notes"]);
-  const amountCol = findColumnByAliases(headers, ["nominal", "jumlah", "biaya", "harga", "total", "nilai", "amount", "nominal_idr"]);
+  const cols = getExpenseColumnIndexes(values[0]);
 
   const matches = [];
   for (let i = 1; i < values.length; i += 1) {
     const row = values[i];
-    const rowId = idCol === -1 ? "" : String(row[idCol] || "").trim();
-    const rowDate = dateCol === -1 ? "" : formatCellDate(row[dateCol]);
-    const rowDesc = descCol === -1 ? "" : String(row[descCol] || "").trim();
-    const rawAmount = amountCol === -1 ? 0 : row[amountCol];
-    const rowAmount = typeof rawAmount === "number"
-      ? Math.round(rawAmount)
-      : Number(String(rawAmount || "0").replace(/[^\d.-]/g, "")) || 0;
+    const rowId = cols.idCol === -1 ? "" : String(row[cols.idCol] || "").trim();
+    const rowDate = cols.dateCol === -1 ? "" : formatCellDate(row[cols.dateCol]);
+    const rowCat = cols.catCol === -1 ? "" : String(row[cols.catCol] || "").trim();
+    const rowDesc = cols.descCol === -1 ? "" : String(row[cols.descCol] || "").trim();
+    const rawAmount = cols.amountCol === -1 ? 0 : row[cols.amountCol];
+    const rowAmount = parseIndonesianAmount(rawAmount);
 
     if (targetId && rowId.toLowerCase() !== targetId) continue;
     if (targetDate && rowDate !== targetDate) continue;
-    if (targetDesc && rowDesc.toLowerCase().indexOf(targetDesc) === -1) continue;
+    if (targetDesc) {
+      const combined = (rowDesc + " " + rowCat).toLowerCase();
+      if (combined.indexOf(targetDesc) === -1) continue;
+    }
 
     matches.push({
       rowNumber: i + 1,
       id: rowId,
       tanggal: rowDate,
+      kategori: rowCat,
       keterangan: rowDesc,
       nominal: rowAmount,
     });
@@ -1179,6 +1298,192 @@ function readMonthlyRoomRecap(spreadsheet, monthFilter, roomFilter) {
   };
 }
 
+function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
+  const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
+  const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
+  const rawPeriod = String(monthFilter || "").trim();
+  const cleanPeriod = /^(\d{4}-\d{2}|\d{4})$/.test(rawPeriod)
+    ? rawPeriod
+    : todayIso.slice(0, 7);
+  const rawRoomFilter = String(roomFilter || "").trim();
+  const normalizedRoomFilter = normalizeRoomFilterName(rawRoomFilter);
+  const expenseSummary = readExpenses(spreadsheet, cleanPeriod, rawRoomFilter);
+
+  if (!sheet || sheet.getLastRow() < 2) {
+    return {
+      month: cleanPeriod,
+      room_filter: rawRoomFilter,
+      total_bookings: 0,
+      paid_recorded_count: 0,
+      missing_payment_count: 0,
+      total_nights: 0,
+      total_income_idr: 0,
+      by_room: [],
+      by_month: [],
+      missing_payment_items: [],
+      items: [],
+      expense_summary: {
+        count: expenseSummary.count,
+        total_idr: expenseSummary.total_idr,
+        room_filter: rawRoomFilter,
+      },
+      net_recorded_idr: -expenseSummary.total_idr,
+    };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_booking", "booking_id"]);
+  const labelCol = findColumnByAliases(headers, ["label_kalender", "label_kalendar"]);
+  const roomCol = findColumnByAliases(headers, ["kamar"]);
+  const checkInCol = findColumnByAliases(headers, ["check_in", "checkin"]);
+  const checkOutCol = findColumnByAliases(headers, ["check_out", "checkout"]);
+  const namaCol = findColumnByAliases(headers, ["tamu", "nama_tamu", "nama", "nama_lengkap", "name", "pelanggan"]);
+  const payCol = findColumnByAliases(headers, ["pembayaran", "bayar", "nominal_pembayaran", "harga", "tarif"]);
+  const durationCol = findColumnByAliases(headers, ["durasi_malam", "lama_malam", "durasi"]);
+  const monthCol = findColumnByAliases(headers, ["bulan_tahun", "bulantahun"]);
+
+  const dayMs = 86400000;
+  let totalBookings = 0;
+  let paidRecordedCount = 0;
+  let missingPaymentCount = 0;
+  let totalNights = 0;
+  let totalIncomeIdr = 0;
+  const byRoomMap = {};
+  const byMonthMap = {};
+  const missingPaymentItems = [];
+  const items = [];
+
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const labelRoom = labelCol === -1 ? "" : String(row[labelCol] || "").trim();
+    const roomNum = roomCol === -1 ? "" : String(row[roomCol] || "").trim();
+    const guestName = namaCol === -1 ? "" : String(row[namaCol] || "").trim();
+    if (!labelRoom && !roomNum && !guestName) continue;
+
+    const checkIn = checkInCol === -1 ? "" : formatCellDate(row[checkInCol]);
+    const checkOut = checkOutCol === -1 ? "" : formatCellDate(row[checkOutCol]);
+    const bulanTahun = monthCol === -1 ? "" : formatCellDate(row[monthCol]);
+    const periodSource = /^\d{4}-\d{2}/.test(checkIn) ? checkIn : bulanTahun;
+    if (!periodSource || periodSource.indexOf(cleanPeriod) !== 0) continue;
+
+    const resolvedRoom = labelRoom || ROOM_BY_NUMBER[roomNum] || (roomNum ? ("Kamar " + roomNum) : "Lainnya");
+    if (normalizedRoomFilter) {
+      const matchesLabel = resolvedRoom.toLowerCase() === normalizedRoomFilter;
+      const matchesNum = roomNum.toLowerCase() === rawRoomFilter.toLowerCase();
+      const matchesPrefix = resolvedRoom.toLowerCase().indexOf(normalizedRoomFilter) !== -1;
+      if (!matchesLabel && !matchesNum && !matchesPrefix) continue;
+    }
+
+    let nights = 0;
+    const inDate = parseIsoDateToLocalDate(checkIn);
+    const outDate = parseIsoDateToLocalDate(checkOut);
+    if (inDate && outDate && outDate > inDate) {
+      nights = Math.max(1, Math.round((outDate.getTime() - inDate.getTime()) / dayMs));
+    } else if (durationCol !== -1) {
+      nights = Math.max(0, parseIndonesianAmount(row[durationCol]));
+    }
+
+    const paymentIdr = payCol === -1 ? 0 : Math.max(0, parseIndonesianAmount(row[payCol]));
+    const rowMonthKey = periodSource.slice(0, 7);
+
+    totalBookings += 1;
+    totalNights += nights;
+    if (paymentIdr > 0) {
+      paidRecordedCount += 1;
+      totalIncomeIdr += paymentIdr;
+    } else {
+      missingPaymentCount += 1;
+      if (missingPaymentItems.length < 40) {
+        missingPaymentItems.push({
+          id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+          room: resolvedRoom,
+          guest_name: guestName || "(Tanpa nama)",
+          check_in: checkIn,
+          check_out: checkOut,
+          nights,
+        });
+      }
+    }
+
+    if (!byRoomMap[resolvedRoom]) {
+      byRoomMap[resolvedRoom] = {
+        room: resolvedRoom,
+        bookings: 0,
+        paid_count: 0,
+        missing_count: 0,
+        nights: 0,
+        income_idr: 0,
+      };
+    }
+    byRoomMap[resolvedRoom].bookings += 1;
+    byRoomMap[resolvedRoom].nights += nights;
+    if (paymentIdr > 0) {
+      byRoomMap[resolvedRoom].paid_count += 1;
+      byRoomMap[resolvedRoom].income_idr += paymentIdr;
+    } else {
+      byRoomMap[resolvedRoom].missing_count += 1;
+    }
+
+    if (!byMonthMap[rowMonthKey]) {
+      byMonthMap[rowMonthKey] = {
+        month: rowMonthKey,
+        bookings: 0,
+        paid_count: 0,
+        missing_count: 0,
+        nights: 0,
+        income_idr: 0,
+      };
+    }
+    byMonthMap[rowMonthKey].bookings += 1;
+    byMonthMap[rowMonthKey].nights += nights;
+    if (paymentIdr > 0) {
+      byMonthMap[rowMonthKey].paid_count += 1;
+      byMonthMap[rowMonthKey].income_idr += paymentIdr;
+    } else {
+      byMonthMap[rowMonthKey].missing_count += 1;
+    }
+
+    items.push({
+      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      room: resolvedRoom,
+      guest_name: guestName || "(Tanpa nama)",
+      check_in: checkIn,
+      check_out: checkOut,
+      nights,
+      payment_idr: paymentIdr,
+    });
+  }
+
+  const byRoom = Object.keys(byRoomMap)
+    .map((key) => byRoomMap[key])
+    .sort((a, b) => (b.income_idr - a.income_idr) || (a.room < b.room ? -1 : 1));
+  const byMonth = Object.keys(byMonthMap)
+    .map((key) => byMonthMap[key])
+    .sort((a, b) => (a.month < b.month ? -1 : 1));
+  items.sort((a, b) => (a.check_in < b.check_in ? -1 : (a.check_in > b.check_in ? 1 : 0)));
+
+  return {
+    month: cleanPeriod,
+    room_filter: rawRoomFilter,
+    total_bookings: totalBookings,
+    paid_recorded_count: paidRecordedCount,
+    missing_payment_count: missingPaymentCount,
+    total_nights: totalNights,
+    total_income_idr: totalIncomeIdr,
+    by_room: byRoom,
+    by_month: byMonth,
+    missing_payment_items: missingPaymentItems,
+    items: cleanPeriod.length === 7 ? items.slice(0, 60) : items.slice(-30),
+    expense_summary: {
+      count: expenseSummary.count,
+      total_idr: expenseSummary.total_idr,
+      room_filter: rawRoomFilter,
+    },
+    net_recorded_idr: totalIncomeIdr - expenseSummary.total_idr,
+  };
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -1200,10 +1505,21 @@ function doGet(e) {
       responsePayload.brimo_mutations = readRecentIncomingBrimoMutations(spreadsheet, 3);
     }
     if (e && e.parameter && e.parameter.include_expenses === "1") {
-      responsePayload.expenses = readExpenses(spreadsheet, e.parameter.month || "");
+      responsePayload.expenses = readExpenses(
+        spreadsheet,
+        e.parameter.month || "",
+        e.parameter.room || "",
+      );
     }
     if (e && e.parameter && e.parameter.include_recap === "1") {
       responsePayload.room_recap = readMonthlyRoomRecap(
+        spreadsheet,
+        e.parameter.month || "",
+        e.parameter.room || "",
+      );
+    }
+    if (e && e.parameter && e.parameter.include_income === "1") {
+      responsePayload.income_recap = readMonthlyIncomeRecap(
         spreadsheet,
         e.parameter.month || "",
         e.parameter.room || "",
