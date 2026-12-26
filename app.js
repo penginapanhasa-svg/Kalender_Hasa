@@ -37,6 +37,8 @@ const elements = {
   locationLink: document.querySelector("#location-link"),
   shareLocationButton: document.querySelector("#share-location-button"),
   shareLocationStatus: document.querySelector("#share-location-status"),
+  copyGalleryWaButton: document.querySelector("#copy-gallery-wa-button"),
+  copyGalleryWaStatus: document.querySelector("#copy-gallery-wa-status"),
 };
 const mascotElements = {
   widget: document.querySelector("#mascot-widget"),
@@ -60,6 +62,7 @@ let records = [];
 let selectedDateKey = "";
 let visibleMonth = new Date();
 let hasCalendarData = false;
+let hasFocusedInitialHash = false;
 let calendarSelectionStage = "checkin";
 let roomGuideActive = false;
 let roomGuideFocusTimer = null;
@@ -757,6 +760,10 @@ async function loadData() {
     setDefaultSelection();
     render();
     renderBookingQuote();
+    if (!hasFocusedInitialHash) {
+      hasFocusedInitialHash = true;
+      focusSectionFromUrl("auto");
+    }
   } catch (error) {
     hasCalendarData = false;
     elements.loadState.textContent = error.message;
@@ -820,6 +827,64 @@ async function shareLocation() {
 
 elements.shareLocationButton.addEventListener("click", shareLocation);
 renderLocationMap();
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  if (!ok) throw new Error("Clipboard tidak tersedia.");
+}
+
+let copyGalleryResetTimer = null;
+async function copyGalleryLinkForWhatsApp() {
+  const isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
+  const basePath = `${window.location.origin}${window.location.pathname}`;
+  const galleryDirectUrl = isHttp
+    ? `${basePath.replace(/\/index\.html$/i, "/")}#galeri`
+    : "https://kalenderhasa.vercel.app/#galeri";
+
+  const waShareText = [
+    "Foto kamar & fasilitas Penginapan Hasa Singkawang (kamar AC, parkir luas, kamar mandi dalam bersih, dekat Singkawang Grand Mall) bisa langsung dilihat di sini ya:",
+    galleryDirectUrl,
+  ].join("\n");
+
+  const labelEl = elements.copyGalleryWaButton
+    ? elements.copyGalleryWaButton.querySelector("span")
+    : null;
+
+  try {
+    await copyTextToClipboard(waShareText);
+    if (labelEl) labelEl.textContent = "Tersalin ✓";
+    if (elements.copyGalleryWaStatus) {
+      elements.copyGalleryWaStatus.textContent = `Tautan kamar & fasilitas (${galleryDirectUrl}) berhasil disalin — siap ditempel ke WhatsApp ✅`;
+      elements.copyGalleryWaStatus.hidden = false;
+    }
+    if (copyGalleryResetTimer) window.clearTimeout(copyGalleryResetTimer);
+    copyGalleryResetTimer = window.setTimeout(() => {
+      if (labelEl) labelEl.textContent = "Salin untuk WA";
+    }, 2500);
+  } catch (error) {
+    console.error("Gagal menyalin tautan galeri:", error);
+    if (elements.copyGalleryWaStatus) {
+      elements.copyGalleryWaStatus.textContent = `Salin manual tautan ini untuk WhatsApp: ${galleryDirectUrl}`;
+      elements.copyGalleryWaStatus.hidden = false;
+    }
+  }
+}
+
+if (elements.copyGalleryWaButton) {
+  elements.copyGalleryWaButton.addEventListener("click", copyGalleryLinkForWhatsApp);
+}
 
 function updateCheckoutMinimum() {
   const checkInValue = elements.bookingCheckIn.value;
