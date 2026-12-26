@@ -26,7 +26,7 @@ const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhas
 const GALLERY_URL = `${SITE_BASE_URL}/#galeri`;
 const ROUTE_URL = "https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving";
 const MAX_HISTORY_TURNS = 8;
-const CHAT_TTL_SECONDS = 1800;
+const CHAT_TTL_SECONDS = 21600;
 const DEDUP_TTL_SECONDS = 180;
 const SENDER_LOCK_TTL_SECONDS = 30;
 const SENDER_LOCK_WAIT_MS = 14000;
@@ -1249,6 +1249,15 @@ function formatCopyableBankAccountReply(replyText, extraInfo) {
   return output.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function stripRepeatedGreeting(replyText) {
+  const clean = String(replyText || "").trim();
+  if (!clean) return clean;
+  const greetingPattern = /^(?:halo+|hai+|hi+|selamat\s+(?:pagi|siang|sore|malam))(?:\s+(?:kak(?:ak)?(?:\s+[A-Za-zÀ-ÿ*]+)?|bapak\/ibu|bapak|ibu|bang(?:\s+[A-Za-zÀ-ÿ*]+)?|mas|mbak))?[\s,!.:—–\-🙏🌷😊🙂]+/i;
+  const stripped = clean.replace(greetingPattern, "").trim();
+  if (!stripped || stripped.length < 8) return clean;
+  return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+}
+
 function isShortGuestAck(rawText) {
   const clean = String(rawText || "").trim();
   if (!clean || clean.length > 80) return false;
@@ -1450,7 +1459,14 @@ function buildSystemInstruction(
       "- Ini adalah pesan PERTAMA tamu dalam sesi ini. Perkenalkan diri singkat saja sebagai *Haifa, robot asisten Penginapan Hasa*, lalu langsung jawab pertanyaan tamu dengan ramah.",
       "- Tambahkan 1 kalimat penutup singkat: *Jika masih bingung dengan Haifa, silakan langsung hubungi Bang Arief di 085787387758 ya.*",
     ].join("\n")
-    : "";
+    : (!isFirstMessage
+      ? [
+        "",
+        "=== LANJUTAN OBROLAN (BUKAN PESAN PERTAMA) ===",
+        "- Kamu SUDAH menyapa pengirim di pesan sebelumnya. DILARANG mengawali balasan dengan 'Halo Kak', 'Halo', 'Hai', 'Selamat pagi/siang/sore/malam', atau memperkenalkan diri lagi.",
+        "- Langsung jawab intinya secara sopan dan natural; jika obrolan sudah selesai, cukup tutup singkat tanpa menyapa ulang.",
+      ].join("\n")
+      : "");
 
   const staffScheduleQuickLines = (isAdmin || isMimi || isStaffGroup)
     ? buildQuickStaffScheduleSection(todayKey, recordMap)
@@ -1463,6 +1479,7 @@ function buildSystemInstruction(
     "Gaya bicara (WAJIB DIPATUHI):",
     "- Gunakan bahasa Indonesia yang SOPAN, santun (sapa dengan 'Kak' atau 'Bapak/Ibu'), dan *TO THE POINT* (langsung ke inti jawaban).",
     "- Jawab SINGKAT dan JELAS (maksimal 2–4 kalimat atau poin ringkas). Hindari basa-basi panjang, kalimat pembuka/penutup bertele-tele, atau mengulang informasi yang sudah jelas.",
+    "- Sapaan pembuka seperti 'Halo Kak' / 'Halo' cukup SEKALI di chat pertama saja — JANGAN pernah diulang pada balasan lanjutan atau setelah obrolan selesai.",
     "- Gunakan sapaan & ungkapan yang NETRAL dan inklusif untuk semua tamu. JANGAN pernah menggunakan salam atau ungkapan keagamaan tertentu (seperti 'Assalamualaikum', 'Waalaikumsalam', 'Alhamdulillah', 'InsyaAllah', 'MasyaAllah', 'Bismillah', dll.). Gunakan sapaan netral seperti 'Halo', 'Selamat pagi/siang/sore/malam', dan 'Terima kasih'.",
     "- Format WhatsApp WAJIB rapi: gunakan tanda bintang TUNGGAL (*tebal*) saja (JANGAN pernah pakai **dua bintang**). Untuk daftar poin, SELALU gunakan simbol bulat `• ` (JANGAN pakai `* ` atau `- ` agar tidak muncul dua bintang seperti `* *`).",
     "",
@@ -2391,7 +2408,10 @@ async function generateHaifaReply(
   }
 
   const rawReply = finalText || fallbackReply;
-  const reply = formatCopyableBankAccountReply(rawReply, snapshot.extraInfo);
+  const formattedReply = formatCopyableBankAccountReply(rawReply, snapshot.extraInfo);
+  const reply = (!isFirstMessage && finalText)
+    ? stripRepeatedGreeting(formattedReply)
+    : formattedReply;
   const nextHistory = [
     ...history,
     { role: "user", text: userMessage },
