@@ -20,6 +20,7 @@ const INFO_SHEET_NAME = "Info_Bot";
 const MUTASI_SHEET_NAME = "Mutasi_BRI";
 const EXPENSE_SHEET_NAME = "Pengeluaran";
 const MIMI_FEE_PER_ROOM_IDR = 30000;
+const MIMI_FEE_START_MONTH = "2026-12";
 const MIMI_EXPENSE_CATEGORY = "Penagihan Kak Mimi";
 const BRI_ACCOUNT_SUFFIX = "0509";
 const TRUSTED_BRIMO_FORWARDER = "ariefyuandi6693@gmail.com";
@@ -739,19 +740,22 @@ function lockRoomsInBookingSheet(spreadsheet, payload) {
       }
     }
 
-    const cleanGuestForNote = String(payload.nama || "").trim();
-    const mimiDesc = "Jatah penagihan Kak Mimi · Booking "
-      + (rowBookingId || roomName)
-      + (cleanGuestForNote ? (" (" + cleanGuestForNote + ")") : "");
-    const mimiExpRes = recordExpenseInSheet(spreadsheet, {
-      kategori: MIMI_EXPENSE_CATEGORY,
-      keterangan: mimiDesc,
-      kamar: roomName,
-      nominal: MIMI_FEE_PER_ROOM_IDR,
-      tanggal: String(payload.check_in || "").trim(),
-    });
-    if (mimiExpRes && mimiExpRes.ok) {
-      mimiExpenses.push(mimiExpRes);
+    const lockMonthKey = String(payload.check_in || "").trim().slice(0, 7);
+    if (lockMonthKey >= MIMI_FEE_START_MONTH) {
+      const cleanGuestForNote = String(payload.nama || "").trim();
+      const mimiDesc = "Jatah penagihan Kak Mimi · Booking "
+        + (rowBookingId || roomName)
+        + (cleanGuestForNote ? (" (" + cleanGuestForNote + ")") : "");
+      const mimiExpRes = recordExpenseInSheet(spreadsheet, {
+        kategori: MIMI_EXPENSE_CATEGORY,
+        keterangan: mimiDesc,
+        kamar: roomName,
+        nominal: MIMI_FEE_PER_ROOM_IDR,
+        tanggal: String(payload.check_in || "").trim(),
+      });
+      if (mimiExpRes && mimiExpRes.ok) {
+        mimiExpenses.push(mimiExpRes);
+      }
     }
 
     insertedRows.push(targetRow);
@@ -1160,7 +1164,9 @@ function countSoldHasaRoomsInPeriod(spreadsheet, cleanPeriod, roomFilter) {
     const checkIn = checkInCol === -1 ? "" : formatCellDate(row[checkInCol]);
     const bulanTahun = monthCol === -1 ? "" : formatCellDate(row[monthCol]);
     const periodSource = /^\d{4}-\d{2}/.test(checkIn) ? checkIn : bulanTahun;
-    if (cleanPeriod && (!periodSource || periodSource.indexOf(cleanPeriod) !== 0)) continue;
+    const rowMonthKey = periodSource ? periodSource.slice(0, 7) : "";
+    if (!rowMonthKey || rowMonthKey < MIMI_FEE_START_MONTH) continue;
+    if (cleanPeriod && periodSource.indexOf(cleanPeriod) !== 0) continue;
 
     result.total_rooms += 1;
     if (typeof result.by_room[resolvedRoom] === "number") {
@@ -1237,6 +1243,7 @@ function readExpenses(spreadsheet, monthFilter, roomFilter) {
     other_expenses_idr: otherExpensesIdr,
     mimi_billing: {
       fee_per_room_idr: MIMI_FEE_PER_ROOM_IDR,
+      start_month: MIMI_FEE_START_MONTH,
       sold_rooms_count: soldRoomsCount,
       by_room: soldInfo.by_room,
       recorded_in_sheet_count: mimiRecordedCount,
