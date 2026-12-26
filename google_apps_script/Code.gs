@@ -19,6 +19,7 @@ const PENDING_SHEET_NAME = "Pending_Booking";
 const INFO_SHEET_NAME = "Info_Bot";
 const MUTASI_SHEET_NAME = "Mutasi_BRI";
 const EXPENSE_SHEET_NAME = "Pengeluaran";
+const FEEDBACK_SHEET_NAME = "Saran_Tamu";
 const MIMI_FEE_PER_ROOM_IDR = 30000;
 const MIMI_FEE_START_MONTH = "2026-12";
 const MIMI_EXPENSE_CATEGORY = "Penagihan Kak Mimi";
@@ -1652,6 +1653,169 @@ function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
   };
 }
 
+function getOrCreateFeedbackSheet(spreadsheet) {
+  let sheet = findSheetCaseInsensitive(spreadsheet, FEEDBACK_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(FEEDBACK_SHEET_NAME);
+    const headers = [
+      "Id",
+      "Tanggal",
+      "Nama_Tamu",
+      "No_WA",
+      "Kamar",
+      "Check_out",
+      "Penilaian",
+      "Saran_Masukan",
+      "Waktu_Masuk",
+    ];
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function recordFeedbackInSheet(spreadsheet, payload) {
+  const penilaian = String(payload.penilaian || "").trim();
+  const saran = String(payload.saran || payload.masukan || "").trim();
+  if (!penilaian && !saran) {
+    return { ok: false, error: "Penilaian atau saran tamu tidak boleh kosong." };
+  }
+
+  const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
+  const tanggalIso = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.tanggal || "").trim())
+    ? String(payload.tanggal).trim()
+    : todayIso;
+  const tanggalDate = parseIsoDateToLocalDate(tanggalIso) || new Date();
+  const checkOutRaw = String(payload.check_out || "").trim();
+  const checkOutDate = parseIsoDateToLocalDate(checkOutRaw);
+  const namaTamu = String(payload.nama || payload.nama_tamu || "").trim();
+  const noWa = String(payload.no_wa || "").trim();
+  const kamar = String(payload.kamar || "").trim();
+  const waktuMasuk = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
+
+  const sheet = getOrCreateFeedbackSheet(spreadsheet);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+
+  const idCol = findColumnByAliases(headers, ["id", "id_saran", "feedback_id"]);
+  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date"]);
+  const nameCol = findColumnByAliases(headers, ["nama_tamu", "tamu", "nama", "pelanggan"]);
+  const phoneCol = findColumnByAliases(headers, ["no_wa", "nomor_wa", "no_hp", "whatsapp", "wa"]);
+  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
+  const checkOutCol = findColumnByAliases(headers, ["check_out", "checkout", "tgl_checkout"]);
+  const ratingCol = findColumnByAliases(headers, ["penilaian", "kepuasan", "rating", "status_kepuasan"]);
+  const descCol = findColumnByAliases(headers, ["saran_masukan", "saran", "masukan", "feedback", "komentar", "pesan", "keterangan"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_masuk", "waktu_catat", "timestamp", "created_at"]);
+
+  const targetRow = findLastPopulatedRow(sheet, [idCol, dateCol, nameCol, ratingCol, descCol]) + 1;
+  let generatedId = "";
+  if (idCol !== -1) {
+    generatedId = String(generateNextBookingId(sheet, idCol, 0));
+    sheet.getRange(targetRow, idCol + 1).setValue(generatedId);
+  }
+  if (dateCol !== -1) {
+    const dateCell = sheet.getRange(targetRow, dateCol + 1);
+    dateCell.setValue(tanggalDate);
+    dateCell.setNumberFormat("dd/mm/yyyy");
+  }
+  if (nameCol !== -1 && namaTamu) sheet.getRange(targetRow, nameCol + 1).setValue(namaTamu);
+  if (phoneCol !== -1 && noWa) {
+    const phoneCell = sheet.getRange(targetRow, phoneCol + 1);
+    phoneCell.setNumberFormat("@");
+    phoneCell.setValue(noWa);
+  }
+  if (roomCol !== -1 && kamar) sheet.getRange(targetRow, roomCol + 1).setValue(kamar);
+  if (checkOutCol !== -1 && checkOutRaw) {
+    const coCell = sheet.getRange(targetRow, checkOutCol + 1);
+    if (checkOutDate) {
+      coCell.setValue(checkOutDate);
+      coCell.setNumberFormat("dd/mm/yyyy");
+    } else {
+      coCell.setValue(checkOutRaw);
+    }
+  }
+  if (ratingCol !== -1) sheet.getRange(targetRow, ratingCol + 1).setValue(penilaian || "Saran");
+  if (descCol !== -1) sheet.getRange(targetRow, descCol + 1).setValue(saran);
+  if (timeCol !== -1) sheet.getRange(targetRow, timeCol + 1).setValue(waktuMasuk);
+
+  return {
+    ok: true,
+    sheet: sheet.getName(),
+    row: targetRow,
+    id: generatedId,
+    tanggal: tanggalIso,
+    nama: namaTamu,
+    no_wa: noWa,
+    kamar,
+    check_out: checkOutRaw,
+    penilaian: penilaian || "Saran",
+    saran,
+  };
+}
+
+function readFeedbackFromSheet(spreadsheet, monthFilter) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, FEEDBACK_SHEET_NAME);
+  const cleanPeriod = /^(\d{4}-\d{2}|\d{4})$/.test(String(monthFilter || "").trim())
+    ? String(monthFilter).trim()
+    : "";
+
+  const ratings = { sangat_puas: 0, puas: 0, tidak_puas: 0, lainnya: 0 };
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { month: cleanPeriod, count: 0, ratings, items: [] };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_saran", "feedback_id"]);
+  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date"]);
+  const nameCol = findColumnByAliases(headers, ["nama_tamu", "tamu", "nama", "pelanggan"]);
+  const phoneCol = findColumnByAliases(headers, ["no_wa", "nomor_wa", "no_hp", "whatsapp", "wa"]);
+  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
+  const checkOutCol = findColumnByAliases(headers, ["check_out", "checkout", "tgl_checkout"]);
+  const ratingCol = findColumnByAliases(headers, ["penilaian", "kepuasan", "rating", "status_kepuasan"]);
+  const descCol = findColumnByAliases(headers, ["saran_masukan", "saran", "masukan", "feedback", "komentar", "pesan", "keterangan"]);
+
+  const items = [];
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const tanggal = dateCol === -1 ? "" : formatCellDate(row[dateCol]);
+    const penilaian = ratingCol === -1 ? "" : String(row[ratingCol] || "").trim();
+    const saran = descCol === -1 ? "" : String(row[descCol] || "").trim();
+    if (!penilaian && !saran) continue;
+    if (cleanPeriod && tanggal.indexOf(cleanPeriod) !== 0) continue;
+
+    const lowRating = penilaian.toLowerCase();
+    if (lowRating.indexOf("sangat puas") !== -1) {
+      ratings.sangat_puas += 1;
+    } else if (lowRating.indexOf("tidak puas") !== -1 || lowRating.indexOf("kurang puas") !== -1) {
+      ratings.tidak_puas += 1;
+    } else if (lowRating.indexOf("puas") !== -1) {
+      ratings.puas += 1;
+    } else {
+      ratings.lainnya += 1;
+    }
+
+    items.push({
+      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      tanggal,
+      nama: nameCol === -1 ? "" : String(row[nameCol] || "").trim(),
+      no_wa: phoneCol === -1 ? "" : String(row[phoneCol] || "").trim(),
+      kamar: roomCol === -1 ? "" : String(row[roomCol] || "").trim(),
+      check_out: checkOutCol === -1 ? "" : formatCellDate(row[checkOutCol]),
+      penilaian,
+      saran,
+    });
+  }
+
+  return {
+    month: cleanPeriod,
+    count: items.length,
+    ratings,
+    items: items.reverse().slice(0, 50),
+  };
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -1691,6 +1855,12 @@ function doGet(e) {
         spreadsheet,
         e.parameter.month || "",
         e.parameter.room || "",
+      );
+    }
+    if (e && e.parameter && e.parameter.include_feedback === "1") {
+      responsePayload.feedback = readFeedbackFromSheet(
+        spreadsheet,
+        e.parameter.month || "",
       );
     }
     if (e && e.parameter && e.parameter.debug === "1") {
@@ -1762,6 +1932,15 @@ function doPost(e) {
     try {
       const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
       return jsonResponse(deleteExpenseFromSheet(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "create_feedback") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(recordFeedbackInSheet(spreadsheet, payload));
     } catch (error) {
       return jsonResponse({ ok: false, error: String(error) });
     }

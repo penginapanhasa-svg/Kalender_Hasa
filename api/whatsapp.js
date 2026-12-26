@@ -22,6 +22,8 @@ const {
   deleteExpenseInSheet,
   fetchMonthlyRoomRecap,
   fetchMonthlyIncomeRecap,
+  recordFeedbackToSheet,
+  fetchFeedbackFromSheet,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -30,6 +32,7 @@ const DEFAULT_ADMIN_NOTIFY_PHONE = "6285787387758";
 const DEFAULT_MIMI_PHONE = "6285754898215";
 const SITE_BASE_URL = String(process.env.PUBLIC_SITE_URL || "https://kalenderhasa.vercel.app").replace(/\/+$/, "");
 const GALLERY_URL = `${SITE_BASE_URL}/#galeri`;
+const INSTAGRAM_URL = "https://www.instagram.com/penginapanhasa/";
 const ROUTE_URL = "https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving";
 const MAX_HISTORY_TURNS = 8;
 const CHAT_TTL_SECONDS = 21600;
@@ -166,6 +169,28 @@ const TOOL_DECLARATIONS = [
           description: "Ringkasan singkat hasil pemeriksaan bukti bayar.",
         },
       },
+    },
+  },
+  {
+    name: "simpan_saran_tamu",
+    description: "Menyimpan penilaian kepuasan ('Sangat Puas', 'Puas', 'Tidak Puas', atau 'Saran') dan saran/masukan dari tamu ke database tab Saran_Tamu di Google Sheets serta meneruskannya ke Bang Arief.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        penilaian: {
+          type: "STRING",
+          description: "Tingkat kepuasan tamu: 'Sangat Puas', 'Puas', 'Tidak Puas', atau 'Saran'.",
+        },
+        saran: {
+          type: "STRING",
+          description: "Isi lengkap saran, ulasan, atau masukan dari tamu.",
+        },
+        nama_tamu: {
+          type: "STRING",
+          description: "Opsional: nama tamu jika diketahui.",
+        },
+      },
+      required: ["saran"],
     },
   },
 ];
@@ -407,6 +432,19 @@ const ADMIN_TOOL_DECLARATIONS = [
         kamar: {
           type: "STRING",
           description: "Opsional: filter kamar spesifik ('Almaheera' atau 'Deenaya'). Kosongkan untuk rekap gabungan Almaheera & Deenaya.",
+        },
+      },
+    },
+  },
+  {
+    name: "lihat_saran_tamu",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat rekap penilaian kepuasan (Sangat Puas / Puas / Tidak Puas) dan daftar saran/masukan pelanggan dari tab Saran_Tamu di Google Sheets.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        bulan: {
+          type: "STRING",
+          description: "Opsional: filter bulan YYYY-MM (misal '2026-12') atau tahun YYYY (misal '2026'). Kosongkan untuk menampilkan semua saran terbaru.",
         },
       },
     },
@@ -1320,6 +1358,117 @@ function isAwaitingBookingConfirmation(lastModelTurn) {
   return /\?|\b(?:ingin\s+dikunci|ingin\s+dipesan|jadi\s+pesan|atas\s+nama|nama\s+lengkap|berapa\s+kamar|bukti\s+(?:bayar|transfer)|no\.?\s*rekening|silakan\s+transfer)\b/i.test(lastText);
 }
 
+async function loadPendingGuestFeedback(guestPhone) {
+  const target = formatIndonesianWaTarget(guestPhone);
+  if (!target) return null;
+  const redis = getRedisConfig();
+  if (!redis) return null;
+  const key = `penginapan-hasa:wa-feedback-pending:${target}`;
+  try {
+    const response = await fetch(`${redis.url}/get/${encodeURIComponent(key)}`, {
+      headers: { Authorization: `Bearer ${redis.token}` },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data && typeof data.result === "string") {
+      return JSON.parse(data.result);
+    }
+  } catch (error) {
+    console.error("Gagal membaca status pending feedback tamu:", error.message);
+  }
+  return null;
+}
+
+async function clearPendingGuestFeedback(guestPhone) {
+  const target = formatIndonesianWaTarget(guestPhone);
+  if (!target) return;
+  await releaseAtomicLock(`penginapan-hasa:wa-feedback-pending:${target}`);
+}
+
+function detectFeedbackRating(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return "Saran";
+  if (/sangat\s+puas|puas\s+banget|puas\s+sekali|bintang\s*5|^\s*1\s*$/i.test(text)) {
+    return "Sangat Puas";
+  }
+  if (/tidak\s+puas|kurang\s+puas|kecewa|buruk|jelek|kotor|parah|^\s*3\s*$/i.test(text)) {
+    return "Tidak Puas";
+  }
+  if (/\bpuas\b|mantap|bagus|nyaman|bersih|ramah|recommended|rekomen|memuaskan|^\s*2\s*$/i.test(text)) {
+    return "Puas";
+  }
+  return "Saran";
+}
+
+async function tryHandlePendingGuestFeedback({ rawText, senderPhone, senderName }) {
+  const cleanText = String(rawText || "").trim();
+  if (!cleanText || !senderPhone) return null;
+
+  const pendingMeta = await loadPendingGuestFeedback(senderPhone);
+  if (!pendingMeta) return null;
+
+  const looksLikeNewBooking = /\b(?:pesan|booking|bokin|tersedia|kosong|harga|tarif|check[\s-]*in|cek\s+in|rekening|transfer|lokasi|alamat|maps|foto\s+kamar|kamar\s+tgl|tanggal\s+\d)\b/i.test(cleanText)
+    && !/\b(?:puas|saran|masukan|pelayanan|bersih|nyaman|bagus|mantap|kecewa|kurang|bintang)\b/i.test(cleanText);
+  if (looksLikeNewBooking) {
+    await clearPendingGuestFeedback(senderPhone);
+    return null;
+  }
+
+  const penilaian = detectFeedbackRating(cleanText);
+  const guestName = String(pendingMeta.guestName || senderName || "").trim();
+  const roomsLabel = Array.isArray(pendingMeta.rooms) ? pendingMeta.rooms.join(" & ") : "";
+  const checkOut = String(pendingMeta.checkOut || "").trim();
+
+  let savedResult = null;
+  try {
+    savedResult = await recordFeedbackToSheet({
+      tanggal: getSingkawangTodayKey(),
+      nama: guestName,
+      no_wa: formatIndonesianWaTarget(senderPhone) || senderPhone,
+      kamar: roomsLabel,
+      check_out: checkOut,
+      penilaian,
+      saran: cleanText,
+    });
+  } catch (err) {
+    console.error("Gagal menyimpan feedback check-out ke Saran_Tamu:", err.message);
+  }
+
+  await clearPendingGuestFeedback(senderPhone);
+
+  const adminPhone = formatIndonesianWaTarget(getAdminPhone());
+  if (adminPhone) {
+    const adminMsg = [
+      "*[Feedback Tamu · Penginapan Hasa]*",
+      `• Tamu: *${guestName || senderPhone}* (${senderPhone})`,
+      ...(roomsLabel ? [`• Kamar: *${roomsLabel}*`] : []),
+      ...(checkOut ? [`• Check-out: ${formatBookingDate(checkOut)}`] : []),
+      `• Penilaian: *${penilaian}*`,
+      `• Pesan / Saran: ${cleanText}`,
+      `• Database Saran_Tamu: ${savedResult && savedResult.ok ? `tersimpan di baris ${savedResult.row} ✅` : `belum tersimpan (${(savedResult && savedResult.error) || "pastikan Code.gs terbaru sudah di-deploy"})`}`,
+    ].join("\n");
+    try {
+      await sendFonnteMessage(adminPhone, adminMsg);
+    } catch (notifyErr) {
+      console.error("Gagal meneruskan feedback tamu ke Bang Arief:", notifyErr.message);
+    }
+  }
+
+  if (penilaian === "Tidak Puas") {
+    return [
+      "Terima kasih banyak sudah menyampaikan masukannya, Kak 🙏",
+      "Mohon maaf atas ketidaknyamanan selama menginap. Masukan ini sudah kami catat di database kami dan diteruskan langsung ke *Bang Arief* agar segera kami perbaiki.",
+    ].join("\n");
+  }
+
+  return [
+    "Terima kasih banyak atas penilaian dan masukannya, Kak 🙏",
+    "Masukan ini sudah kami catat untuk terus meningkatkan pelayanan *Penginapan Hasa*.",
+    `Jangan lupa follow Instagram kami di ${INSTAGRAM_URL} — sampai jumpa kembali di Singkawang!`,
+  ].join("\n");
+}
+
 async function clearChatHistory(historyKey) {
   if (!historyKey) return;
   FALLBACK_MEMORY.delete(historyKey);
@@ -1473,6 +1622,7 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Jika Bang Arief menanyakan rekap jatah penagihan biaya Kak Mimi bulan ini atau bulan/tahun tertentu, panggil tool `lihat_rekap_kak_mimi`. Jatah Kak Mimi otomatis Rp30.000 per kamar terjual (Almaheera & Deenaya) berlaku mulai *Desember 2026 (`2026-12`)* ke depan dan otomatis masuk sebagai bagian dari Pengeluaran (tanpa hitung ganda).",
+      "- Jika Bang Arief menanyakan saran/masukan tamu, ulasan, atau rekap kepuasan pelanggan (misal: 'lihat saran tamu bulan ini', 'rekap feedback tamu', 'ada masukan dari tamu?'), panggil tool `lihat_saran_tamu` lalu tampilkan ringkasan tingkat kepuasan (`Sangat Puas`, `Puas`, `Tidak Puas`) dan daftar saran pelanggan dari tab `Saran_Tamu`.",
       "- Jika Bang Arief menanyakan rekap siapa saja pengguna/tamu kamar dalam 1 bulan pada kamar tertentu atau semua kamar (misal: 'rekap tamu kamar Almaheera bulan Desember', 'siapa saja yang pakai Deenaya bulan ini?', 'rekap penghuni B1 bulan November'), panggil tool `rekap_tamu_kamar` lalu tampilkan daftar yang rapi berisi nama tamu, tanggal check-in–check-out, jumlah malam, total booking, dan total malam terisi.",
       "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Rekap pendapatan kamar HANYA menghitung kamar *Almaheera* dan *Deenaya* (kamar lain seperti B1/B2/B3/A3/A4 tidak dihitung), dan booking yang belum ada harganya di kolom `Pembayaran` otomatis langsung diestimasikan tarif resminya serta sudah digabung ke `total_income_formatted`, rincian per kamar (`by_room`), dan saldo bersih (`net_income_formatted`). Pada bagian pengeluaran, otomatis sudah termasuk jatah penagihan Kak Mimi Rp30.000/kamar terjual (`expense_summary.mimi_billing`) + pengeluaran lainnya (`expense_summary.other_expenses_formatted`). Tampilkan secara rapi: total pemasukan (`total_income_formatted`), rincian per kamar (`Almaheera` & `Deenaya`), rincian total pengeluaran (jatah Kak Mimi + pengeluaran lainnya = `expense_summary.total_formatted`), dan saldo bersih (`net_income_formatted`). Jika `estimated_missing_count > 0`, tambahkan 1 baris catatan singkat berapa booking yang memakai estimasi tarif resmi beserta nominal estimasinya (`estimated_missing_formatted`).",
       "- Jika Bang Arief meminta mencatat pengeluaran: SEMUA 5 kolom di tab `Pengeluaran` WAJIB lengkap (`Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, dan `Tanggal`). ATURAN WAJIB: periksa dulu apakah ada informasi yang kurang atau belum disebut Bang Arief — khususnya `Kamar` (jangan asal isi `Umum` jika Bang Arief belum menyebutkan untuk kamar mana), `Tanggal` (hanya isi hari ini WIB jika Bang Arief memang menyebut 'hari ini' atau tanggal pasti), `Kategori Pengeluaran`, `Keterangan`, atau `Nominal`. Jika ADA SATU SAJA yang kurang/belum pasti, JANGAN panggil `catat_pengeluaran` dulu — tanyakan konfirmasi singkat & jelas dalam 1 pesan ke Bang Arief agar semua kolom lengkap (boleh sertakan usulan kategori atau tanggal hari ini agar Bang Arief tinggal jawab singkat). Baru setelah lengkap & terkonfirmasi, panggil `catat_pengeluaran`, lalu tampilkan ringkasan seluruh kolom yang tersimpan (`ID`, `Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, `Tanggal`). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran` dan tampilkan daftar pengeluaran manual + jatah otomatis Kak Mimi (`mimi_billing`: jumlah kamar terjual × Rp30.000) + total keseluruhan (`total_formatted`). Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
@@ -1541,6 +1691,7 @@ function buildSystemInstruction(
     "- Link Rute Navigasi: https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving",
     `- Website cek kamar & harga: ${SITE_BASE_URL}/`,
     `- Link langsung foto kamar (Galeri): ${GALLERY_URL}`,
+    `- Instagram resmi Penginapan Hasa: ${INSTAGRAM_URL}`,
     "- Fasilitas: Kamar ber-AC, parkir luas, tempat tidur nyaman, kamar mandi dalam yang bersih (tersedia sabun, sikat gigi, handuk bersih, 2 botol air minum, serta akses area dapur di bangunan Nuna). PENTING: TIDAK ada TV (jangan pernah sebut ada TV).",
     "- Jam Check-in standar: mulai pukul *13.30 WIB*.",
     "- Jam Check-out standar: maksimal pukul *12.00 WIB*. Jika tamu yang menginap hari ini menanyakan tambahan waktu (late check-out), cek ketersediaan hari ini dengan `cek_kamar_dan_harga` terlebih dahulu: jika penuh/ada tamu lain check-in hari ini, sampaikan dengan sopan bahwa waktu check-out jam 12.00 WIB karena staf perlu membersihkan dan menyiapkan kamar untuk tamu lain; jika masih tersedia/kosong, persilakan konfirmasi tambahan waktunya ke Bang Arief di *085787387758*.",
@@ -1566,6 +1717,7 @@ function buildSystemInstruction(
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
     "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi; (b) SELALU panggil tool `laporkan_bukti_bayar` (sertakan check_in, check_out, jumlah_kamar, dan nama_tamu jika sudah diketahui dari chat!) agar sistem otomatis mengecek email resmi `BankBRI@bri.co.id` di Gmail Bang Arief; (c) Jika hasil tool `verified_via_brimo_gmail: true` dan `locked: true`, barulah nyatakan dengan sopan bahwa pembayaran sudah terverifikasi dan *kamarnya sudah aman* ✅ (jangan sebut nama kamar internal Almaheera/Deenaya), lalu sertakan HANYA link Rute Navigasi (`https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving`) saja — link Lokasi tidak perlu disertakan; (d) Jika hasil tool `locked: false` (belum ada mutasi cocok di Gmail atau masih perlu dicek manual), JANGAN katakan kamar sudah aman/terkunci — sampaikan dengan sopan bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief (`085787387758`) untuk dicek manual.",
     "13. Jika tamu hanya membalas singkat seperti 'oke min', 'baik min', 'siap', 'terima kasih', atau sejenisnya (dan BUKAN sedang menjawab konfirmasi booking/tanggal), cukup balas ramah & singkat: *Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami Kak Mimi di 085754898215 ya.* (PENTING: saat menyebut nomor Kak Mimi ke tamu, cukup tulis nomornya saja — JANGAN tambahkan tautan wa.me/...).",
+    `14. Jika tamu memberikan penilaian kepuasan (Sangat Puas / Puas / Tidak Puas), ulasan, atau saran perbaikan untuk Penginapan Hasa, SELALU panggil tool \`simpan_saran_tamu\` untuk menyimpannya ke tab \`Saran_Tamu\`, lalu ucapkan terima kasih dengan ramah dan ajak follow Instagram kami di ${INSTAGRAM_URL}.`,
     extraLines,
     staffScheduleQuickLines,
     firstTurnLines,
@@ -2308,6 +2460,39 @@ async function executeToolCall(call, context) {
     });
   }
 
+  if (call.name === "simpan_saran_tamu") {
+    const saran = String(args.saran || "").trim();
+    const penilaian = String(args.penilaian || "").trim() || detectFeedbackRating(saran);
+    const guestName = String(args.nama_tamu || context.senderName || "").trim();
+    const saved = await recordFeedbackToSheet({
+      tanggal: getSingkawangTodayKey(),
+      nama: guestName,
+      no_wa: formatIndonesianWaTarget(context.senderPhone) || context.senderPhone,
+      kamar: "",
+      check_out: "",
+      penilaian,
+      saran,
+    });
+    const adminPhone = formatIndonesianWaTarget(getAdminPhone());
+    if (adminPhone && !context.isAdmin) {
+      try {
+        await sendFonnteMessage(
+          adminPhone,
+          [
+            "*[Feedback Tamu · Penginapan Hasa]*",
+            `• Tamu: *${guestName || context.senderPhone}* (${context.senderPhone})`,
+            `• Penilaian: *${penilaian}*`,
+            `• Saran / Masukan: ${saran}`,
+            `• Database Saran_Tamu: ${saved && saved.ok ? `tersimpan di baris ${saved.row} ✅` : "belum tersimpan"}`,
+          ].join("\n"),
+        );
+      } catch (err) {
+        console.error("Gagal meneruskan saran tamu ke admin:", err.message);
+      }
+    }
+    return saved;
+  }
+
   if (call.name === "rekap_pemasukan") {
     if (!context.isAdmin) {
       return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat melihat rekap pemasukan." };
@@ -2320,6 +2505,15 @@ async function executeToolCall(call, context) {
       month,
       room: String(args.kamar || "").trim(),
     });
+  }
+
+  if (call.name === "lihat_saran_tamu") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat melihat database saran tamu." };
+    }
+    const rawPeriod = String(args.bulan || "").trim();
+    const month = /^(\d{4}-\d{2}|\d{4})$/.test(rawPeriod) ? rawPeriod : "";
+    return fetchFeedbackFromSheet(month);
   }
 
   return { ok: false, error: `Tool tidak dikenal: ${call.name}` };
@@ -3119,6 +3313,29 @@ module.exports = async function handler(request, response) {
         { role: "model", text: mimiAckReply },
       ]);
       return response.status(200).json({ ok: true, replied: true, mimi_ack: true });
+    }
+
+    if (
+      !isAdminSender
+      && !isMimiSender
+      && !isStaffGroup
+      && !incomingMedia.hasMedia
+      && rawText
+    ) {
+      const feedbackReply = await tryHandlePendingGuestFeedback({
+        rawText,
+        senderPhone,
+        senderName,
+      });
+      if (feedbackReply) {
+        await sendFonnteMessage(replyTarget, feedbackReply);
+        await saveChatHistory(historyKey, [
+          ...existingHistory,
+          { role: "user", text: incomingText },
+          { role: "model", text: feedbackReply },
+        ]);
+        return response.status(200).json({ ok: true, replied: true, feedback_recorded: true });
+      }
     }
 
     if (
