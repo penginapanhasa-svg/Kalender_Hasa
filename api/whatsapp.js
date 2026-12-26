@@ -1,8 +1,10 @@
 const crypto = require("crypto");
 const {
   ROOM_NAMES,
+  MIMI_FEE_PER_ROOM_IDR,
   getSingkawangTodayKey,
   formatBookingDate,
+  formatCurrency,
   fetchDatabaseSnapshot,
   calculateRoomStayQuote,
   checkAvailabilityAndQuote,
@@ -257,13 +259,13 @@ const ADMIN_TOOL_DECLARATIONS = [
   },
   {
     name: "lihat_rekap_kak_mimi",
-    description: "KHUSUS ADMIN (Bang Arief): Melihat rekap konfirmasi kamar siap/dibersihkan oleh Kak Mimi pada bulan tertentu (default bulan ini) untuk membantu penagihan kebersihan kamar.",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat rekap otomatis jatah penagihan biaya Kak Mimi sebesar Rp30.000 per kamar terjual (khusus Almaheera & Deenaya) pada bulan (YYYY-MM) atau tahun (YYYY) tertentu.",
     parameters: {
       type: "OBJECT",
       properties: {
         bulan: {
           type: "STRING",
-          description: "Opsional: bulan dalam format YYYY-MM (misal 2026-12). Kosongkan untuk bulan ini.",
+          description: "Opsional: bulan format YYYY-MM (misal 2026-12) atau tahun YYYY (misal 2026). Kosongkan untuk bulan ini.",
         },
       },
     },
@@ -1469,10 +1471,10 @@ function buildSystemInstruction(
       "- Jika Bang Arief memerintahkan menghapus / membatalkan booking (misal: 'hapus booking Deenaya tgl 13 Des', 'hapus pesanan Hayfa', atau 'buka kunci kamar tgl 20 Des'), panggil tool `hapus_kunci_kamar`. Jika ditemukan lebih dari 1 data yang cocok dan Bang Arief belum menyebut kamar spesifik atau 'hapus keduanya', tampilkan daftar yang cocok (ID, kamar, nama, tanggal) dan minta konfirmasi dulu.",
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
-      "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
+      "- Jika Bang Arief menanyakan rekap jatah penagihan biaya Kak Mimi bulan ini atau bulan/tahun tertentu, panggil tool `lihat_rekap_kak_mimi`. Jatah Kak Mimi otomatis Rp30.000 per kamar terjual (Almaheera & Deenaya) dan otomatis masuk sebagai bagian dari Pengeluaran (tanpa hitung ganda).",
       "- Jika Bang Arief menanyakan rekap siapa saja pengguna/tamu kamar dalam 1 bulan pada kamar tertentu atau semua kamar (misal: 'rekap tamu kamar Almaheera bulan Desember', 'siapa saja yang pakai Deenaya bulan ini?', 'rekap penghuni B1 bulan November'), panggil tool `rekap_tamu_kamar` lalu tampilkan daftar yang rapi berisi nama tamu, tanggal check-in–check-out, jumlah malam, total booking, dan total malam terisi.",
-      "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Rekap pendapatan kamar HANYA menghitung kamar *Almaheera* dan *Deenaya* (kamar lain seperti B1/B2/B3/A3/A4 tidak dihitung), dan booking yang belum ada harganya di kolom `Pembayaran` otomatis langsung diestimasikan tarif resminya serta sudah digabung ke `total_income_formatted`, rincian per kamar (`by_room`), dan saldo bersih (`net_income_formatted`). Tampilkan secara rapi: total pemasukan (`total_income_formatted`), rincian per kamar (`Almaheera` & `Deenaya`), total pengeluaran (`expense_summary.total_formatted`), dan saldo bersih (`net_income_formatted`). Jika `estimated_missing_count > 0`, tambahkan 1 baris catatan singkat berapa booking yang memakai estimasi tarif resmi beserta nominal estimasinya (`estimated_missing_formatted`).",
-      "- Jika Bang Arief meminta mencatat pengeluaran: SEMUA 5 kolom di tab `Pengeluaran` WAJIB lengkap (`Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, dan `Tanggal`). ATURAN WAJIB: periksa dulu apakah ada informasi yang kurang atau belum disebut Bang Arief — khususnya `Kamar` (jangan asal isi `Umum` jika Bang Arief belum menyebutkan untuk kamar mana), `Tanggal` (hanya isi hari ini WIB jika Bang Arief memang menyebut 'hari ini' atau tanggal pasti), `Kategori Pengeluaran`, `Keterangan`, atau `Nominal`. Jika ADA SATU SAJA yang kurang/belum pasti, JANGAN panggil `catat_pengeluaran` dulu — tanyakan konfirmasi singkat & jelas dalam 1 pesan ke Bang Arief agar semua kolom lengkap (boleh sertakan usulan kategori atau tanggal hari ini agar Bang Arief tinggal jawab singkat). Baru setelah lengkap & terkonfirmasi, panggil `catat_pengeluaran`, lalu tampilkan ringkasan seluruh kolom yang tersimpan (`ID`, `Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, `Tanggal`). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
+      "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Rekap pendapatan kamar HANYA menghitung kamar *Almaheera* dan *Deenaya* (kamar lain seperti B1/B2/B3/A3/A4 tidak dihitung), dan booking yang belum ada harganya di kolom `Pembayaran` otomatis langsung diestimasikan tarif resminya serta sudah digabung ke `total_income_formatted`, rincian per kamar (`by_room`), dan saldo bersih (`net_income_formatted`). Pada bagian pengeluaran, otomatis sudah termasuk jatah penagihan Kak Mimi Rp30.000/kamar terjual (`expense_summary.mimi_billing`) + pengeluaran lainnya (`expense_summary.other_expenses_formatted`). Tampilkan secara rapi: total pemasukan (`total_income_formatted`), rincian per kamar (`Almaheera` & `Deenaya`), rincian total pengeluaran (jatah Kak Mimi + pengeluaran lainnya = `expense_summary.total_formatted`), dan saldo bersih (`net_income_formatted`). Jika `estimated_missing_count > 0`, tambahkan 1 baris catatan singkat berapa booking yang memakai estimasi tarif resmi beserta nominal estimasinya (`estimated_missing_formatted`).",
+      "- Jika Bang Arief meminta mencatat pengeluaran: SEMUA 5 kolom di tab `Pengeluaran` WAJIB lengkap (`Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, dan `Tanggal`). ATURAN WAJIB: periksa dulu apakah ada informasi yang kurang atau belum disebut Bang Arief — khususnya `Kamar` (jangan asal isi `Umum` jika Bang Arief belum menyebutkan untuk kamar mana), `Tanggal` (hanya isi hari ini WIB jika Bang Arief memang menyebut 'hari ini' atau tanggal pasti), `Kategori Pengeluaran`, `Keterangan`, atau `Nominal`. Jika ADA SATU SAJA yang kurang/belum pasti, JANGAN panggil `catat_pengeluaran` dulu — tanyakan konfirmasi singkat & jelas dalam 1 pesan ke Bang Arief agar semua kolom lengkap (boleh sertakan usulan kategori atau tanggal hari ini agar Bang Arief tinggal jawab singkat). Baru setelah lengkap & terkonfirmasi, panggil `catat_pengeluaran`, lalu tampilkan ringkasan seluruh kolom yang tersimpan (`ID`, `Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, `Tanggal`). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran` dan tampilkan daftar pengeluaran manual + jatah otomatis Kak Mimi (`mimi_billing`: jumlah kamar terjual × Rp30.000) + total keseluruhan (`total_formatted`). Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
       "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi ☀️' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
       "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
@@ -1866,22 +1868,59 @@ async function executeToolCall(call, context) {
     if (!context.isAdmin) {
       return { ok: false, error: "Akses ditolak: hanya Bang Arief yang dapat melihat rekap penagihan Kak Mimi." };
     }
-    const requestedMonth = String(args.bulan || "").trim();
-    const monthKey = /^\d{4}-\d{2}$/.test(requestedMonth)
-      ? requestedMonth
+    const requestedPeriod = String(args.bulan || "").trim();
+    const periodKey = /^(\d{4}-\d{2}|\d{4})$/.test(requestedPeriod)
+      ? requestedPeriod
       : getSingkawangTodayKey().slice(0, 7);
-    const entries = await loadMonthlyMimiBilling(monthKey);
+
+    const incomeRecap = await fetchMonthlyIncomeRecap({ month: periodKey });
+    if (incomeRecap && incomeRecap.ok) {
+      const mimi = incomeRecap.expense_summary && incomeRecap.expense_summary.mimi_billing;
+      const byRoom = { Almaheera: 0, Deenaya: 0 };
+      if (mimi && mimi.by_room) {
+        byRoom.Almaheera = Number(mimi.by_room.Almaheera || 0);
+        byRoom.Deenaya = Number(mimi.by_room.Deenaya || 0);
+      } else {
+        for (const row of incomeRecap.by_room || []) {
+          if (row.room === "Almaheera") byRoom.Almaheera = Number(row.bookings || 0);
+          if (row.room === "Deenaya") byRoom.Deenaya = Number(row.bookings || 0);
+        }
+      }
+      const totalRoomsSold = mimi
+        ? Number(mimi.sold_rooms_count || 0)
+        : (byRoom.Almaheera + byRoom.Deenaya);
+      const totalBillIdr = totalRoomsSold * MIMI_FEE_PER_ROOM_IDR;
+      return {
+        ok: true,
+        month: periodKey,
+        fee_per_room_idr: MIMI_FEE_PER_ROOM_IDR,
+        fee_per_room_formatted: formatCurrency(MIMI_FEE_PER_ROOM_IDR),
+        total_rooms_sold: totalRoomsSold,
+        count_by_room: byRoom,
+        total_bill_idr: totalBillIdr,
+        total_bill_formatted: formatCurrency(totalBillIdr),
+        recorded_in_pengeluaran_count: mimi ? Number(mimi.recorded_in_sheet_count || 0) : 0,
+        auto_unrecorded_count: mimi ? Number(mimi.auto_unrecorded_rooms_count || 0) : 0,
+      };
+    }
+
+    const fallbackRecap = await fetchMonthlyRoomRecap({ month: periodKey.slice(0, 7) });
     const countByRoom = { Almaheera: 0, Deenaya: 0 };
-    for (const item of entries) {
+    for (const item of (fallbackRecap && fallbackRecap.items) || []) {
       if (item.room === "Almaheera") countByRoom.Almaheera += 1;
       if (item.room === "Deenaya") countByRoom.Deenaya += 1;
     }
+    const totalSold = countByRoom.Almaheera + countByRoom.Deenaya;
+    const totalBillIdr = totalSold * MIMI_FEE_PER_ROOM_IDR;
     return {
       ok: true,
-      month: monthKey,
-      total_rooms_confirmed: entries.length,
+      month: periodKey,
+      fee_per_room_idr: MIMI_FEE_PER_ROOM_IDR,
+      fee_per_room_formatted: formatCurrency(MIMI_FEE_PER_ROOM_IDR),
+      total_rooms_sold: totalSold,
       count_by_room: countByRoom,
-      entries,
+      total_bill_idr: totalBillIdr,
+      total_bill_formatted: formatCurrency(totalBillIdr),
     };
   }
 
