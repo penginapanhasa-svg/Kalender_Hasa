@@ -308,32 +308,32 @@ const ADMIN_TOOL_DECLARATIONS = [
   },
   {
     name: "catat_pengeluaran",
-    description: "KHUSUS ADMIN (Bang Arief): Mencatat pengeluaran operasional/perbaikan Penginapan Hasa langsung ke tab Pengeluaran di Google Sheets (tab dibuat otomatis jika belum ada).",
+    description: "KHUSUS ADMIN (Bang Arief): Mencatat pengeluaran ke tab Pengeluaran di Google Sheets (kolom: Id, Kategori Pengeluaran, Keterangan, Kamar, Nominal, Tanggal). PENTING: JANGAN panggil tool ini jika masih ada 1 kolom saja yang belum lengkap atau belum disebutkan Bang Arief — konfirmasi dulu ke Bang Arief agar semua kolom terisi lengkap.",
     parameters: {
       type: "OBJECT",
       properties: {
-        keterangan: {
-          type: "STRING",
-          description: "Rincian pengeluaran yang jelas (misal 'Perbaikan AC berupa pergantian transistor').",
-        },
-        nominal: {
-          type: "INTEGER",
-          description: "Nominal pengeluaran dalam rupiah bulat tanpa titik atau Rp (misal 420000).",
-        },
         kategori: {
           type: "STRING",
-          description: "Opsional: kategori singkat yang sesuai (misal 'Perbaikan AC', 'Listrik & Air', 'Perlengkapan Kamar', 'Kebersihan', 'Operasional', 'Lainnya').",
+          description: "WAJIB diisi untuk kolom Kategori Pengeluaran (misal 'Perbaikan AC', 'Listrik & Air', 'Perlengkapan Kamar', 'Kebersihan', 'Operasional', 'Lainnya'). Jika jenis/kategorinya belum jelas dari pesan Bang Arief, tanyakan dulu sebelum memanggil tool ini.",
         },
-        tanggal: {
+        keterangan: {
           type: "STRING",
-          description: "Opsional: tanggal pengeluaran format YYYY-MM-DD (kosongkan untuk hari ini WIB).",
+          description: "WAJIB diisi rincian pengeluaran yang jelas untuk kolom Keterangan (misal 'Perbaikan AC berupa pergantian transistor'). Jika rincian belum jelas, tanyakan dulu.",
         },
         kamar: {
           type: "STRING",
-          description: "Opsional: 'Almaheera', 'Deenaya', atau 'Umum' (default 'Umum').",
+          description: "WAJIB diisi sesuai keterangan Bang Arief (misal 'Almaheera', 'Deenaya', 'B1', 'B2', 'B3', atau 'Umum'). JANGAN otomatis mengisi 'Umum' jika Bang Arief belum menyebutkan kamarnya — konfirmasi dulu ke Bang Arief.",
+        },
+        nominal: {
+          type: "INTEGER",
+          description: "WAJIB diisi nominal pengeluaran dalam rupiah bulat tanpa titik atau Rp (misal 420000). Jika belum disebut, tanyakan dulu.",
+        },
+        tanggal: {
+          type: "STRING",
+          description: "WAJIB diisi tanggal pengeluaran format YYYY-MM-DD. Isi tanggal hari ini WIB jika Bang Arief menyebut 'hari ini' atau sudah mengonfirmasinya; jika tanggal sama sekali belum disebut, konfirmasi dulu ke Bang Arief.",
         },
       },
-      required: ["keterangan", "nominal"],
+      required: ["kategori", "keterangan", "kamar", "nominal", "tanggal"],
     },
   },
   {
@@ -393,7 +393,7 @@ const ADMIN_TOOL_DECLARATIONS = [
   },
   {
     name: "rekap_pemasukan",
-    description: "KHUSUS ADMIN (Bang Arief): Merekap total pemasukan/pendapatan dari kolom Pembayaran di tab Booking beserta rincian per kamar, jumlah booking yang kolom Pembayaran-nya belum diisi, perbandingan dengan total Pengeluaran, dan saldo bersih pada bulan (YYYY-MM) atau tahun (YYYY) tertentu.",
+    description: "KHUSUS ADMIN (Bang Arief): Merekap total pemasukan/pendapatan kamar KHUSUS Almaheera dan Deenaya saja dari tab Booking (booking yang kolom Pembayaran-nya belum diisi otomatis dihitung langsung dengan estimasi tarif resmi), beserta rincian per kamar, total Pengeluaran, dan saldo bersih pada bulan (YYYY-MM) atau tahun (YYYY) tertentu.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -403,7 +403,7 @@ const ADMIN_TOOL_DECLARATIONS = [
         },
         kamar: {
           type: "STRING",
-          description: "Opsional: filter kamar tertentu (misal 'Almaheera', 'Deenaya', 'B1', 'B2', 'B3'). Kosongkan untuk rekap semua kamar.",
+          description: "Opsional: filter kamar spesifik ('Almaheera' atau 'Deenaya'). Kosongkan untuk rekap gabungan Almaheera & Deenaya.",
         },
       },
     },
@@ -1471,8 +1471,8 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
       "- Jika Bang Arief menanyakan rekap siapa saja pengguna/tamu kamar dalam 1 bulan pada kamar tertentu atau semua kamar (misal: 'rekap tamu kamar Almaheera bulan Desember', 'siapa saja yang pakai Deenaya bulan ini?', 'rekap penghuni B1 bulan November'), panggil tool `rekap_tamu_kamar` lalu tampilkan daftar yang rapi berisi nama tamu, tanggal check-in–check-out, jumlah malam, total booking, dan total malam terisi.",
-      "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Tampilkan secara rapi: total pemasukan yang tercatat di kolom `Pembayaran` tab `Booking`, rincian per kamar, perbandingan dengan total pengeluaran (`Pengeluaran`) dan saldo bersih tercatat. PENTING: jika `missing_payment_count > 0`, sampaikan dengan jujur bahwa masih ada sekian booking yang kolom `Pembayaran`-nya belum terisi di sheet (sebutkan estimasi tarif resminya secara terpisah jika tersedia, jangan dicampur seolah sudah pasti terisi).",
-      "- Jika Bang Arief meminta mencatat pengeluaran (misal: 'catat pengeluaran perbaikan AC hari ini pergantian transistor 420.000', 'beli token listrik 100rb', dll.), segera panggil tool `catat_pengeluaran` dengan SELALU mengisi lengkap `kategori` (untuk kolom `Kategori Pengeluaran`, misal 'Perbaikan AC', 'Listrik & Air', 'Kebersihan', 'Perlengkapan', 'Operasional'), `keterangan` (rincian detailnya untuk kolom `Keterangan`), `nominal` angka rupiah bulat seperti `420000`, `kamar` ('Almaheera', 'Deenaya', atau 'Umum'), dan default tanggal hari ini WIB. Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
+      "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Rekap pendapatan kamar HANYA menghitung kamar *Almaheera* dan *Deenaya* (kamar lain seperti B1/B2/B3/A3/A4 tidak dihitung), dan booking yang belum ada harganya di kolom `Pembayaran` otomatis langsung diestimasikan tarif resminya serta sudah digabung ke `total_income_formatted`, rincian per kamar (`by_room`), dan saldo bersih (`net_income_formatted`). Tampilkan secara rapi: total pemasukan (`total_income_formatted`), rincian per kamar (`Almaheera` & `Deenaya`), total pengeluaran (`expense_summary.total_formatted`), dan saldo bersih (`net_income_formatted`). Jika `estimated_missing_count > 0`, tambahkan 1 baris catatan singkat berapa booking yang memakai estimasi tarif resmi beserta nominal estimasinya (`estimated_missing_formatted`).",
+      "- Jika Bang Arief meminta mencatat pengeluaran: SEMUA 5 kolom di tab `Pengeluaran` WAJIB lengkap (`Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, dan `Tanggal`). ATURAN WAJIB: periksa dulu apakah ada informasi yang kurang atau belum disebut Bang Arief — khususnya `Kamar` (jangan asal isi `Umum` jika Bang Arief belum menyebutkan untuk kamar mana), `Tanggal` (hanya isi hari ini WIB jika Bang Arief memang menyebut 'hari ini' atau tanggal pasti), `Kategori Pengeluaran`, `Keterangan`, atau `Nominal`. Jika ADA SATU SAJA yang kurang/belum pasti, JANGAN panggil `catat_pengeluaran` dulu — tanyakan konfirmasi singkat & jelas dalam 1 pesan ke Bang Arief agar semua kolom lengkap (boleh sertakan usulan kategori atau tanggal hari ini agar Bang Arief tinggal jawab singkat). Baru setelah lengkap & terkonfirmasi, panggil `catat_pengeluaran`, lalu tampilkan ringkasan seluruh kolom yang tersimpan (`ID`, `Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, `Tanggal`). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
       "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
       "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
@@ -2190,21 +2190,40 @@ async function executeToolCall(call, context) {
     if (!context.isAdmin) {
       return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat mencatat pengeluaran." };
     }
-    const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(args.tanggal || "").trim())
-      ? String(args.tanggal).trim()
-      : getSingkawangTodayKey();
-    const rawRoom = String(args.kamar || "").trim().toLowerCase();
+    const kategori = String(args.kategori || "").trim();
+    const keterangan = String(args.keterangan || "").trim();
+    const rawRoomInput = String(args.kamar || "").trim();
+    const rawRoom = rawRoomInput.toLowerCase();
     const kamar = ROOM_NAMES.find((room) => (
       room.toLowerCase() === rawRoom
       || ((rawRoom === "a" || rawRoom === "alma") && room === "Almaheera")
       || ((rawRoom === "d" || rawRoom === "dena") && room === "Deenaya")
-    )) || (String(args.kamar || "").trim() || "Umum");
+    )) || rawRoomInput;
+    const nominal = Math.round(Number(args.nominal) || 0);
+    const rawTanggal = String(args.tanggal || "").trim();
+    const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(rawTanggal) ? rawTanggal : "";
+
+    const missingFields = [];
+    if (!kategori) missingFields.push("Kategori Pengeluaran");
+    if (!keterangan) missingFields.push("Keterangan");
+    if (!kamar) missingFields.push("Kamar");
+    if (!nominal || nominal <= 0) missingFields.push("Nominal");
+    if (!tanggal) missingFields.push("Tanggal");
+
+    if (missingFields.length > 0) {
+      return {
+        ok: false,
+        need_confirmation: true,
+        missing_fields: missingFields,
+        error: `Data pengeluaran belum dicatat karena kolom berikut masih kurang/belum lengkap: ${missingFields.join(", ")}. Mohon konfirmasi dulu ke Bang Arief agar semua kolom terisi lengkap.`,
+      };
+    }
 
     return recordExpenseToSheet({
       tanggal,
-      kategori: String(args.kategori || "Operasional").trim(),
-      keterangan: String(args.keterangan || "").trim(),
-      nominal: Number(args.nominal || 0),
+      kategori,
+      keterangan,
+      nominal,
       kamar,
     });
   }

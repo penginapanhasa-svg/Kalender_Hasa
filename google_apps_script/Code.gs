@@ -989,22 +989,38 @@ function getOrCreateExpenseSheet(spreadsheet) {
 }
 
 function recordExpenseInSheet(spreadsheet, payload) {
-  const nominal = parseIndonesianAmount(payload.nominal);
-  if (!nominal || isNaN(nominal) || nominal <= 0) {
-    return { ok: false, error: "Nominal pengeluaran harus berupa angka lebih dari 0." };
-  }
+  const kategori = String(payload.kategori || "").trim();
   const keterangan = String(payload.keterangan || "").trim();
-  if (!keterangan) {
-    return { ok: false, error: "Keterangan pengeluaran wajib diisi." };
+  const kamar = String(payload.kamar || "").trim();
+  const nominal = parseIndonesianAmount(payload.nominal);
+  const rawTanggal = String(payload.tanggal || "").trim();
+  const tanggalIso = /^\d{4}-\d{2}-\d{2}$/.test(rawTanggal) ? rawTanggal : "";
+
+  const missingFields = [];
+  if (!kategori) missingFields.push("Kategori Pengeluaran");
+  if (!keterangan) missingFields.push("Keterangan");
+  if (!kamar) missingFields.push("Kamar");
+  if (!nominal || isNaN(nominal) || nominal <= 0) missingFields.push("Nominal");
+  if (!tanggalIso) missingFields.push("Tanggal");
+
+  if (missingFields.length > 0) {
+    return {
+      ok: false,
+      need_confirmation: true,
+      missing_fields: missingFields,
+      error: "Data pengeluaran belum lengkap. Kolom yang masih kosong: " + missingFields.join(", ") + ".",
+    };
   }
 
-  const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
-  const tanggalIso = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.tanggal || "").trim())
-    ? String(payload.tanggal).trim()
-    : todayIso;
-  const tanggalDate = parseIsoDateToLocalDate(tanggalIso) || new Date();
-  const kategori = String(payload.kategori || "Operasional").trim();
-  const kamar = String(payload.kamar || "Umum").trim();
+  const tanggalDate = parseIsoDateToLocalDate(tanggalIso);
+  if (!tanggalDate) {
+    return {
+      ok: false,
+      need_confirmation: true,
+      missing_fields: ["Tanggal"],
+      error: "Format tanggal pengeluaran tidak valid.",
+    };
+  }
   const waktuCatat = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
 
   const sheet = getOrCreateExpenseSheet(spreadsheet);
@@ -1313,6 +1329,7 @@ function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
     return {
       month: cleanPeriod,
       room_filter: rawRoomFilter,
+      included_rooms: ROOM_NAMES,
       total_bookings: 0,
       paid_recorded_count: 0,
       missing_payment_count: 0,
@@ -1367,12 +1384,23 @@ function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
     const periodSource = /^\d{4}-\d{2}/.test(checkIn) ? checkIn : bulanTahun;
     if (!periodSource || periodSource.indexOf(cleanPeriod) !== 0) continue;
 
-    const resolvedRoom = labelRoom || ROOM_BY_NUMBER[roomNum] || (roomNum ? ("Kamar " + roomNum) : "Lainnya");
+    let resolvedRoom = "";
+    const lowerLabel = labelRoom.toLowerCase();
+    for (let r = 0; r < ROOM_NAMES.length; r += 1) {
+      if (ROOM_NAMES[r].toLowerCase() === lowerLabel) {
+        resolvedRoom = ROOM_NAMES[r];
+        break;
+      }
+    }
+    if (!resolvedRoom) {
+      resolvedRoom = ROOM_BY_NUMBER[roomNum] || "";
+    }
+    if (!resolvedRoom) continue;
+
     if (normalizedRoomFilter) {
       const matchesLabel = resolvedRoom.toLowerCase() === normalizedRoomFilter;
       const matchesNum = roomNum.toLowerCase() === rawRoomFilter.toLowerCase();
-      const matchesPrefix = resolvedRoom.toLowerCase().indexOf(normalizedRoomFilter) !== -1;
-      if (!matchesLabel && !matchesNum && !matchesPrefix) continue;
+      if (!matchesLabel && !matchesNum) continue;
     }
 
     let nights = 0;
@@ -1394,10 +1422,11 @@ function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
       totalIncomeIdr += paymentIdr;
     } else {
       missingPaymentCount += 1;
-      if (missingPaymentItems.length < 40) {
+      if (missingPaymentItems.length < 500) {
         missingPaymentItems.push({
           id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
           room: resolvedRoom,
+          month: rowMonthKey,
           guest_name: guestName || "(Tanpa nama)",
           check_in: checkIn,
           check_out: checkOut,
@@ -1466,6 +1495,7 @@ function readMonthlyIncomeRecap(spreadsheet, monthFilter, roomFilter) {
   return {
     month: cleanPeriod,
     room_filter: rawRoomFilter,
+    included_rooms: ROOM_NAMES,
     total_bookings: totalBookings,
     paid_recorded_count: paidRecordedCount,
     missing_payment_count: missingPaymentCount,
