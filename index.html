@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=50" />
+    <link rel="stylesheet" href="./styles.css?v=51" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=51" defer></script>
+    <script src="./app.js?v=52" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -260,6 +260,18 @@
                       rel="noopener noreferrer"
                       hidden
                     >Konfirmasi via WhatsApp</a>
+                    <button
+                      class="pick-other-date-button"
+                      id="booking-pick-other-date"
+                      type="button"
+                      hidden
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
+                        <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
+                      </svg>
+                      <span>Pilih tanggal lain</span>
+                    </button>
                   </div>
                 </div>
                 <p class="booking-disclaimer">
@@ -495,6 +507,18 @@
         <p class="mascot-message" id="mascot-message">
           Hai! Aku Haifa~ Ketuk tanggal check-in &amp; check-out langsung di kalender atas untuk cek harga ya!
         </p>
+        <button
+          class="mascot-action-button"
+          id="mascot-pick-other-date"
+          type="button"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
+            <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
+          </svg>
+          <span>Pilih tanggal lain</span>
+        </button>
       </div>
 
       <button

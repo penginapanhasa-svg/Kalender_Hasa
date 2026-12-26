@@ -27,6 +27,9 @@ const elements = {
   bookingTotal: document.querySelector("#booking-total"),
   bookingTotalLabel: document.querySelector("#booking-total-label"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
+  bookingPickOtherDate: document.querySelector("#booking-pick-other-date"),
+  calendarSection: document.querySelector("#kalender"),
+  calendarFrame: document.querySelector(".calendar-frame"),
   calendarHelp: document.querySelector("#calendar-help"),
   calendarResetDates: document.querySelector("#calendar-reset-dates"),
   locationMap: document.querySelector("#location-map"),
@@ -38,10 +41,12 @@ const mascotElements = {
   widget: document.querySelector("#mascot-widget"),
   bubble: document.querySelector("#mascot-bubble"),
   message: document.querySelector("#mascot-message"),
+  pickOtherDate: document.querySelector("#mascot-pick-other-date"),
   toggle: document.querySelector("#mascot-toggle"),
   close: document.querySelector("#mascot-close"),
 };
 let mascotCelebrateTimer = null;
+let calendarSpotlightTimer = null;
 let mascotDismissed = false;
 let mascotBookingMessage = "";
 
@@ -246,10 +251,46 @@ function dismissRoomGuide() {
   setRoomGuideTooltip(false);
 }
 
+function setPickOtherDateVisible(visible) {
+  if (elements.bookingPickOtherDate) {
+    elements.bookingPickOtherDate.hidden = !visible;
+  }
+  if (mascotElements.pickOtherDate) {
+    mascotElements.pickOtherDate.hidden = !visible;
+  }
+}
+
+function jumpToCalendarForOtherDate() {
+  elements.bookingCheckIn.value = "";
+  elements.bookingCheckOut.value = "";
+  calendarSelectionStage = "checkin";
+  dismissRoomGuide();
+  updateCheckoutMinimum();
+  renderBookingQuote();
+  renderCalendar();
+
+  mascotBookingMessage = "Yuk, ketuk tanggal lain yang bertanda Tersedia di kalender ya~";
+  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true, mood: "happy" });
+
+  if (elements.calendarSection) {
+    elements.calendarSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (elements.calendarFrame) {
+    elements.calendarFrame.classList.remove("is-date-spotlight");
+    void elements.calendarFrame.offsetWidth;
+    elements.calendarFrame.classList.add("is-date-spotlight");
+    if (calendarSpotlightTimer) window.clearTimeout(calendarSpotlightTimer);
+    calendarSpotlightTimer = window.setTimeout(() => {
+      if (elements.calendarFrame) elements.calendarFrame.classList.remove("is-date-spotlight");
+    }, 1450);
+  }
+}
+
 function renderBookingQuote() {
   updateBookingDatePreviews();
   updateCalendarHelpText();
   updateRoomAttention(false);
+  setPickOtherDateVisible(false);
   elements.bookingWhatsApp.hidden = true;
   elements.bookingDetails.hidden = true;
   elements.bookingStatus.className = "booking-status";
@@ -363,10 +404,11 @@ function renderBookingQuote() {
   }
   if (availability === "unavailable") {
     dismissRoomGuide();
+    setPickOtherDateVisible(true);
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
-    mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Coba cek tanggal lain yang bertanda Tersedia di kalender ya!";
-    notifyMascot(mascotBookingMessage, { open: !mascotDismissed, mood: "sad" });
+    mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Klik tombol Pilih tanggal lain untuk langsung ke kalender ya!";
+    notifyMascot(mascotBookingMessage, { open: true, mood: "sad" });
     return;
   }
 
@@ -763,6 +805,12 @@ elements.bookingWhatsApp.addEventListener("click", () => {
   dismissRoomGuide();
   renderBookingQuote();
 });
+if (elements.bookingPickOtherDate) {
+  elements.bookingPickOtherDate.addEventListener("click", jumpToCalendarForOtherDate);
+}
+if (mascotElements.pickOtherDate) {
+  mascotElements.pickOtherDate.addEventListener("click", jumpToCalendarForOtherDate);
+}
 if (elements.calendarResetDates) {
   elements.calendarResetDates.addEventListener("click", () => {
     elements.bookingCheckIn.value = "";

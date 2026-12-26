@@ -580,7 +580,8 @@ h1 {
 }
 
 .booking-details[hidden],
-.whatsapp-button[hidden] { display: none; }
+.whatsapp-button[hidden],
+.pick-other-date-button[hidden] { display: none; }
 
 .booking-details > p {
   color: var(--muted);
@@ -631,6 +632,33 @@ h1 {
 }
 
 .whatsapp-button:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 2px; }
+
+.pick-other-date-button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  border: 1px solid var(--olive-deep);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #527844 0%, #3d5d31 100%);
+  box-shadow: 0 7px 18px rgba(51, 80, 41, 0.22);
+  color: #fff;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+
+.pick-other-date-button:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #47683a 0%, #335029 100%);
+  box-shadow: 0 9px 22px rgba(51, 80, 41, 0.3);
+}
+
+.pick-other-date-button:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 2px; }
+.pick-other-date-button svg { width: 17px; height: 17px; flex: 0 0 auto; }
 
 .booking-disclaimer {
   margin-top: 14px;
@@ -763,6 +791,12 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fff;
+  transition: box-shadow .25s ease, border-color .25s ease;
+}
+
+.calendar-frame.is-date-spotlight {
+  border-color: var(--olive);
+  box-shadow: 0 0 0 4px rgba(71, 104, 58, 0.22);
 }
 
 .weekday-row,
@@ -1770,6 +1804,7 @@ h1 {
   .booking-total { align-items: flex-start; flex-direction: column; gap: 4px; }
   .booking-total strong { font-size: 24px; }
   .whatsapp-button { width: 100%; min-height: 52px; font-size: 15px; }
+  .pick-other-date-button { width: 100%; min-height: 50px; font-size: 14.5px; }
   .calendar-reset-button { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
 
   .calendar-toolbar { align-items: center; margin-bottom: 12px; gap: 10px; }
@@ -1914,6 +1949,37 @@ h1 {
   font-weight: 500;
   line-height: 1.5;
 }
+
+.mascot-action-button {
+  display: inline-flex;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid var(--olive-deep);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #527844 0%, #3d5d31 100%);
+  box-shadow: 0 5px 14px rgba(51, 80, 41, 0.22);
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+
+.mascot-action-button[hidden] { display: none; }
+
+.mascot-action-button:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #47683a 0%, #335029 100%);
+  box-shadow: 0 7px 18px rgba(51, 80, 41, 0.3);
+}
+
+.mascot-action-button:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
+.mascot-action-button svg { width: 15px; height: 15px; flex: 0 0 auto; }
 
 .mascot-avatar-button {
   position: relative;
