@@ -50,6 +50,7 @@ const mascotElements = {
   close: document.querySelector("#mascot-close"),
 };
 let mascotCelebrateTimer = null;
+let mascotAutoHideTimer = null;
 let calendarSpotlightTimer = null;
 let waGuideActive = false;
 let waGuideFocusTimer = null;
@@ -57,6 +58,7 @@ let roomSelectTouched = false;
 let roomBlurTimer = null;
 let mascotDismissed = true;
 let mascotBookingMessage = "";
+const MASCOT_INTRO_AUTO_HIDE_MS = 5000;
 
 let records = [];
 let selectedDateKey = "";
@@ -317,6 +319,7 @@ function navigateFromHaifa(targetHash) {
   const cleanHash = String(targetHash || "#kalender").trim();
   const section = document.querySelector(cleanHash);
   if (!section) return;
+  cancelMascotAutoHide();
   mascotDismissed = true;
   setMascotOpen(false);
   setActiveNavByHash(cleanHash);
@@ -347,6 +350,7 @@ function jumpToCalendarForOtherDate() {
   calendarSelectionStage = "checkin";
   dismissRoomGuide();
   setWhatsAppGuide(false);
+  cancelMascotAutoHide();
   mascotDismissed = true;
   setMascotOpen(false);
   updateCheckoutMinimum();
@@ -481,6 +485,7 @@ function renderBookingQuote() {
   }
   if (availability === "unavailable") {
     dismissRoomGuide();
+    cancelMascotAutoHide();
     setPickOtherDateVisible(true);
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
@@ -1156,6 +1161,25 @@ function initGalleryCarousel() {
 
 initGalleryCarousel();
 
+function cancelMascotAutoHide() {
+  if (mascotAutoHideTimer) {
+    window.clearTimeout(mascotAutoHideTimer);
+    mascotAutoHideTimer = null;
+  }
+}
+
+function showMascotIntroBriefly(durationMs = MASCOT_INTRO_AUTO_HIDE_MS) {
+  if (!mascotElements.widget || !mascotElements.toggle) return;
+  cancelMascotAutoHide();
+  mascotDismissed = true;
+  setMascotOpen(true);
+  mascotAutoHideTimer = window.setTimeout(() => {
+    mascotAutoHideTimer = null;
+    mascotDismissed = true;
+    setMascotOpen(false);
+  }, durationMs);
+}
+
 function setMascotOpen(isOpen) {
   if (!mascotElements.widget || !mascotElements.toggle) return;
   mascotElements.widget.classList.toggle("is-open", isOpen);
@@ -1210,6 +1234,7 @@ function initMascotAssistant() {
   let activeSectionId = "kalender";
 
   mascotElements.toggle.addEventListener("click", () => {
+    cancelMascotAutoHide();
     const willOpen = !mascotElements.widget.classList.contains("is-open");
     mascotDismissed = !willOpen;
     if (willOpen) {
@@ -1222,6 +1247,7 @@ function initMascotAssistant() {
 
   if (mascotElements.close) {
     mascotElements.close.addEventListener("click", () => {
+      cancelMascotAutoHide();
       mascotDismissed = true;
       setMascotOpen(false);
     });
@@ -1264,11 +1290,11 @@ function initWelcomeModal() {
   const modal = document.querySelector("#welcome-modal");
   const avatarContainer = document.querySelector("#welcome-modal-avatar");
   const okButton = document.querySelector("#welcome-modal-ok");
-  if (!modal) return;
+  if (!modal) return false;
 
   const initialHash = (window.location.hash || "").trim();
   if (initialHash && initialHash !== "#kalender" && document.querySelector(initialHash)) {
-    return;
+    return false;
   }
 
   const STORAGE_KEY = "hasa_haifa_intro_seen";
@@ -1278,7 +1304,7 @@ function initWelcomeModal() {
   } catch {
     alreadySeen = false;
   }
-  if (alreadySeen) return;
+  if (alreadySeen) return false;
 
   const sourceSvg = document.querySelector("#mascot-toggle .mascot-svg");
   if (avatarContainer && sourceSvg) {
@@ -1294,7 +1320,7 @@ function initWelcomeModal() {
     avatarContainer.appendChild(clone);
   }
 
-  function closeWelcomeModal() {
+  function closeWelcomeModal({ showMascotIntro = true } = {}) {
     modal.hidden = true;
     document.body.style.overflow = "";
     try {
@@ -1302,32 +1328,39 @@ function initWelcomeModal() {
     } catch {
       // Abaikan jika sessionStorage tidak tersedia
     }
+    if (showMascotIntro) {
+      showMascotIntroBriefly(MASCOT_INTRO_AUTO_HIDE_MS);
+    }
   }
 
   modal.querySelectorAll("[data-welcome-close]").forEach((el) => {
-    el.addEventListener("click", closeWelcomeModal);
+    el.addEventListener("click", () => closeWelcomeModal({ showMascotIntro: true }));
   });
 
   modal.querySelectorAll("[data-haifa-go]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const targetHash = btn.getAttribute("data-haifa-go") || "#kalender";
-      closeWelcomeModal();
+      closeWelcomeModal({ showMascotIntro: false });
       window.setTimeout(() => navigateFromHaifa(targetHash), 80);
     });
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !modal.hidden) {
-      closeWelcomeModal();
+      closeWelcomeModal({ showMascotIntro: true });
     }
   });
 
   modal.hidden = false;
   document.body.style.overflow = "hidden";
   if (okButton) okButton.focus();
+  return true;
 }
 
-initWelcomeModal();
+const welcomeModalShown = initWelcomeModal();
+if (!welcomeModalShown) {
+  showMascotIntroBriefly(MASCOT_INTRO_AUTO_HIDE_MS);
+}
 
 if (focusSectionFromUrl("auto")) {
   window.addEventListener("load", () => {
