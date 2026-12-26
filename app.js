@@ -55,7 +55,7 @@ let waGuideActive = false;
 let waGuideFocusTimer = null;
 let roomSelectTouched = false;
 let roomBlurTimer = null;
-let mascotDismissed = false;
+let mascotDismissed = true;
 let mascotBookingMessage = "";
 
 let records = [];
@@ -317,6 +317,8 @@ function navigateFromHaifa(targetHash) {
   const cleanHash = String(targetHash || "#kalender").trim();
   const section = document.querySelector(cleanHash);
   if (!section) return;
+  mascotDismissed = true;
+  setMascotOpen(false);
   setActiveNavByHash(cleanHash);
   section.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -324,17 +326,17 @@ function navigateFromHaifa(targetHash) {
     spotlightCalendarFrame();
     notifyMascot(
       "Yuk, ketuk tanggal masuk & tanggal keluar langsung di kalender untuk cek harga ya~",
-      { open: !mascotDismissed, excited: true, mood: "happy" },
+      { open: false, excited: true, mood: "happy" },
     );
   } else if (cleanHash === "#lokasi") {
     notifyMascot(
       "Ini lokasi Penginapan Hasa di Singkawang, dekat Singkawang Grand Mall! Bisa langsung klik Menuju lokasi sekarang ya~",
-      { open: !mascotDismissed, excited: true, mood: "happy" },
+      { open: false, excited: true, mood: "happy" },
     );
   } else if (cleanHash === "#galeri") {
     notifyMascot(
       "Ini galeri foto kamar tidur, tampak depan, dan kamar mandinya! Geser ke kiri/kanan untuk lihat semua foto ya~",
-      { open: !mascotDismissed, excited: true, mood: "happy" },
+      { open: false, excited: true, mood: "happy" },
     );
   }
 }
@@ -345,12 +347,14 @@ function jumpToCalendarForOtherDate() {
   calendarSelectionStage = "checkin";
   dismissRoomGuide();
   setWhatsAppGuide(false);
+  mascotDismissed = true;
+  setMascotOpen(false);
   updateCheckoutMinimum();
   renderBookingQuote();
   renderCalendar();
 
   mascotBookingMessage = "Yuk, ketuk tanggal lain yang bertanda Tersedia di kalender ya~";
-  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true, mood: "happy" });
+  notifyMascot(mascotBookingMessage, { open: false, excited: true, mood: "happy" });
 
   if (elements.calendarSection) {
     elements.calendarSection.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -494,7 +498,7 @@ function renderBookingQuote() {
   } else {
     mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), total ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
   }
-  notifyMascot(mascotBookingMessage, { open: roomGuideActive || !mascotDismissed, excited: true, mood: "happy" });
+  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true, mood: "happy" });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
     `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -1242,6 +1246,9 @@ function initMascotAssistant() {
         if (!mascotDismissed) {
           const getText = sectionMessages[topSectionId];
           if (getText) notifyMascot(getText(), { open: true });
+        } else {
+          const getText = sectionMessages[topSectionId];
+          if (getText) notifyMascot(getText(), { open: false });
         }
       },
       { threshold: [0.35, 0.6], rootMargin: "-10% 0px -25% 0px" },

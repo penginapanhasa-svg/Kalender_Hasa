@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=54" />
+    <link rel="stylesheet" href="./styles.css?v=55" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=54" defer></script>
+    <script src="./app.js?v=55" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -537,7 +537,7 @@
       </div>
     </div>
 
-    <aside class="mascot-widget is-open" id="mascot-widget" aria-label="Info asisten Haifa">
+    <aside class="mascot-widget" id="mascot-widget" aria-label="Info asisten Haifa">
       <div class="mascot-bubble" id="mascot-bubble" role="status" aria-live="polite">
         <div class="mascot-bubble-header">
           <span class="mascot-name"><span class="mascot-online-dot" aria-hidden="true"></span>Haifa · Asisten Hasa</span>
@@ -572,9 +572,9 @@
         class="mascot-avatar-button"
         id="mascot-toggle"
         type="button"
-        aria-expanded="true"
+        aria-expanded="false"
         aria-controls="mascot-bubble"
-        aria-label="Tampilkan atau sembunyikan info Haifa"
+        aria-label="Klik Haifa untuk bantuan"
       >
         <span class="mascot-ping" aria-hidden="true"></span>
         <svg class="mascot-svg" viewBox="0 0 140 156" role="img" aria-hidden="true">
@@ -776,6 +776,7 @@
             </g>
           </g>
         </svg>
+        <span class="mascot-cta-pill" aria-hidden="true">Klik Haifa untuk bantuan</span>
       </button>
     </aside>
   </body>
