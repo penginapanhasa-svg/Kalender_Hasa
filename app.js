@@ -789,16 +789,16 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("online", loadData);
 
-const navLinks = Array.from(document.querySelectorAll(".side-nav .nav-link"));
+const navLinks = Array.from(document.querySelectorAll(".side-nav .nav-link, .mobile-quick-nav .nav-link"));
 
 function setActiveNavByHash(hashValue) {
   const normalizedHash = hashValue === "#cek-harga"
     ? "#kalender"
     : (hashValue && hashValue.startsWith("#") ? hashValue : `#${hashValue || "kalender"}`);
-  const matching = navLinks.find((item) => item.getAttribute("href") === normalizedHash);
-  if (!matching) return false;
+  const hasMatch = navLinks.some((item) => item.getAttribute("href") === normalizedHash);
+  if (!hasMatch) return false;
   navLinks.forEach((item) => {
-    const isCurrent = item === matching;
+    const isCurrent = item.getAttribute("href") === normalizedHash;
     item.classList.toggle("active", isCurrent);
     if (isCurrent) {
       item.setAttribute("aria-current", "page");

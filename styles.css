@@ -41,6 +41,7 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0;
   min-width: 0;
+  overflow-x: clip;
   background:
     radial-gradient(900px 420px at 85% -60px, rgba(194, 106, 70, 0.07), transparent 65%),
     radial-gradient(820px 480px at 22% -80px, rgba(71, 104, 58, 0.08), transparent 65%),
@@ -49,13 +50,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-button, a, input, select { font: inherit; }
+button, a, input, select { font: inherit; touch-action: manipulation; }
+button, a { -webkit-tap-highlight-color: rgba(71, 104, 58, 0.14); }
 button { color: inherit; }
 a { color: inherit; text-decoration: none; }
 svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.75; }
 h1, h2, h3, p { margin: 0; }
 
-.app-shell { min-height: 100vh; }
+.app-shell { min-height: 100vh; overflow-x: clip; }
+.mobile-quick-nav { display: none; }
 
 /* Sidebar */
 .sidebar {
@@ -1658,14 +1661,14 @@ h1 {
     top: 0;
     inset: 0 0 auto 0;
     width: auto;
-    min-height: 76px;
+    min-height: 62px;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 18px;
+    padding: 8px 16px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    box-shadow: 0 4px 18px rgba(31, 45, 33, 0.05);
+    box-shadow: 0 4px 18px rgba(31, 45, 33, 0.06);
   }
   .brand {
     width: auto;
@@ -1674,41 +1677,78 @@ h1 {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
   }
   .brand-home { width: auto; padding: 0; flex: 0 0 auto; }
-  .brand-logo { width: auto; height: 54px; }
+  .brand-logo { width: auto; height: 48px; }
   .brand-shortcuts { grid-auto-flow: column; gap: 8px; }
-  .brand-shortcut { min-height: 38px; padding: 7px 12px; font-size: 12px; }
+  .brand-shortcut { min-height: 40px; padding: 7px 12px; font-size: 12px; }
   .brand-contact-copy > span { font-size: 12px; }
   .brand-whatsapp-icon, .brand-location-icon { width: 17px; height: 17px; }
   .sidebar-section-label, .side-nav, .sidebar-bottom { display: none; }
-  .main-content { margin-left: 0; padding: 0 20px 32px; }
+  .main-content { margin-left: 0; padding: 0 18px 32px; }
+
+  .calendar-layout,
+  .calendar-booking-panel,
+  .location-card,
+  .room-gallery {
+    scroll-margin-top: 78px;
+  }
+
+  .mobile-quick-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    margin-top: 10px;
+  }
+
+  .mobile-quick-nav .nav-link {
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(31, 45, 33, 0.04);
+    font-size: 12.5px;
+  }
+
+  .mobile-quick-nav .nav-link svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .mobile-quick-nav .nav-link.active {
+    border-color: var(--olive-border);
+    background: var(--olive-soft);
+    color: var(--olive-deep);
+  }
 }
 
 @media (max-width: 600px) {
-  .main-content { padding: 0 14px 28px; }
-  .sidebar { padding: 9px 14px; }
-  .brand-logo { height: 46px; }
-  .brand-shortcut { min-height: 36px; padding: 6px 10px; gap: 6px; font-size: 11.5px; }
+  .main-content { padding: 0 12px 28px; }
+  .sidebar { min-height: 58px; padding: 7px 12px; }
+  .brand-logo { height: 42px; }
+  .brand-shortcut { min-height: 40px; padding: 6px 10px; gap: 6px; font-size: 11.5px; border-radius: 10px; }
   .brand-contact-copy > span { font-size: 11.5px; }
   .brand-contact-copy > small { font-size: 9px; }
-  .topbar { min-height: 54px; }
+  .topbar { min-height: 44px; padding: 4px 0; }
   .breadcrumb { font-size: 12px; }
   .live-status { padding: 6px 8px; font-size: 0; gap: 0; }
   .live-status span { width: 8px; height: 8px; }
-  .refresh-button { min-height: 34px; padding: 0 10px; gap: 0; }
+  .refresh-button { min-height: 38px; min-width: 38px; justify-content: center; padding: 0 10px; gap: 0; }
   .refresh-button span { display: none; }
 
-  .page-intro { margin-top: 12px; padding: 13px 14px; border-radius: 14px; }
-  h1 { font-size: 17px; }
-  .page-intro p { font-size: 12px; }
-  .intro-highlights { gap: 5px; margin-top: 9px; }
+  .page-intro { margin-top: 10px; padding: 12px 13px; border-radius: 14px; }
+  h1 { font-size: 16.5px; line-height: 1.24; }
+  .page-intro p { font-size: 12px; line-height: 1.42; }
+  .intro-highlights { gap: 5px; margin-top: 8px; }
   .intro-chip { padding: 4px 8px; font-size: 10.5px; }
 
   .calendar-card, .location-card, .room-gallery {
-    margin-top: 14px;
-    padding: 18px 14px;
+    margin-top: 12px;
+    padding: 16px 12px;
     border-radius: 16px;
   }
   .calendar-booking-panel { margin-top: 16px; padding-top: 16px; }
@@ -1716,67 +1756,82 @@ h1 {
   .booking-heading h3 { font-size: 16.5px; }
   .calendar-toolbar h2,
   .location-heading h2,
-  .room-gallery-heading h2 { font-size: 19px; }
+  .room-gallery-heading h2 { font-size: 18.5px; }
   .booking-heading p,
   .calendar-help,
   .room-gallery-heading p { font-size: 13px; }
 
-  .booking-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .booking-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
   .booking-field:last-child { grid-column: 1 / -1; }
-  .room-guide-tooltip { position: relative; right: auto; bottom: auto; left: auto; margin-bottom: 4px; }
-  .booking-field { font-size: 12.5px; }
-  .booking-field input, .booking-field select { height: 46px; padding: 0 11px; font-size: 14px; }
+  .room-guide-tooltip { position: relative; right: auto; bottom: auto; left: auto; margin-bottom: 4px; font-size: 12.5px; }
+  .booking-field { font-size: 13px; gap: 6px; }
+  .booking-field input, .booking-field select { height: 48px; padding: 0 12px; font-size: 16px; }
   .booking-result { padding: 15px 14px; }
   .booking-total { align-items: flex-start; flex-direction: column; gap: 4px; }
-  .booking-total strong { font-size: 23px; }
-  .whatsapp-button { width: 100%; }
+  .booking-total strong { font-size: 24px; }
+  .whatsapp-button { width: 100%; min-height: 52px; font-size: 15px; }
+  .calendar-reset-button { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
 
-  .calendar-toolbar { align-items: center; margin-bottom: 12px; }
-  .icon-button { width: 32px; height: 32px; }
-  .today-button { height: 32px; padding: 0 10px; font-size: 11.5px; }
-  .month-controls { gap: 5px; }
-  .weekday-row { padding: 9px 0; font-size: 10px; }
-  .calendar-grid { grid-auto-rows: minmax(66px, 1fr); }
-  .calendar-day { align-items: center; gap: 5px; padding: 7px 2px; }
-  .day-header { justify-content: center; gap: 3px; width: 100%; min-height: 22px; }
-  .day-number { width: 20px; height: 20px; margin: 0; font-size: 10.5px; }
-  .checkout-code { min-width: 15px; height: 15px; padding: 0 3px; border-radius: 4px; font-size: 8.5px; }
+  .calendar-toolbar { align-items: center; margin-bottom: 12px; gap: 10px; }
+  .icon-button { width: 40px; height: 40px; }
+  .icon-button svg { width: 19px; height: 19px; }
+  .today-button { height: 40px; padding: 0 12px; font-size: 12.5px; }
+  .month-controls { gap: 6px; }
+  .weekday-row { padding: 9px 0; font-size: 10.5px; }
+  .calendar-grid { grid-auto-rows: minmax(68px, 1fr); }
+  .calendar-day { align-items: center; gap: 4px; padding: 6px 2px 7px; }
+  .calendar-day:active:not(.empty) { background: var(--olive-soft); transform: scale(0.97); }
+  .day-header { justify-content: center; gap: 3px; width: 100%; min-height: 24px; }
+  .day-number { width: 24px; height: 24px; margin: 0; font-size: 12.5px; }
+  .checkout-code { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 5px; font-size: 9px; }
   .day-summary { justify-content: center; width: 100%; }
-  .day-badge { justify-content: center; gap: 0; padding: 2.5px 4px; font-size: 8px; }
+  .day-badge { justify-content: center; gap: 0; padding: 2.5px 5px; font-size: 9.2px; }
   .day-badge-dot { display: none; }
-  .calendar-legend-item { padding: 4px 9px; font-size: 11px; }
+  .day-range-tag { padding: 2px 5px; font-size: 8.8px; }
+  .calendar-legend-item { padding: 4px 10px; font-size: 11.5px; }
   .calendar-legend-item .day-badge-dot { display: block; width: 6px; height: 6px; }
 
   .location-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .location-heading-actions { width: 100%; flex-direction: column; }
-  .location-navigate-button, .location-link { width: 100%; }
-  .location-map { height: 270px; }
+  .location-navigate-button, .location-link { width: 100%; min-height: 48px; font-size: 14px; }
+  .location-map { height: 245px; }
   .location-footer { padding: 13px; }
+  .location-landmarks a { min-height: 34px; padding: 6px 12px; font-size: 12.5px; }
   .location-share { width: 100%; flex-direction: column; }
-  .location-share-button { width: 100%; }
+  .location-share-button { width: 100%; min-height: 48px; font-size: 14px; }
 
   .room-gallery-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .gallery-media { height: clamp(290px, 52vh, 420px); }
-  .gallery-nav { width: 34px; height: 34px; top: calc(50% - 34px); }
-  .gallery-nav svg { width: 16px; height: 16px; }
+  .gallery-media { height: clamp(260px, 48vh, 390px); }
+  .gallery-nav { width: 40px; height: 40px; top: calc(50% - 34px); }
+  .gallery-nav svg { width: 18px; height: 18px; }
   .gallery-prev { left: 8px; }
   .gallery-next { right: 8px; }
   .gallery-caption { padding: 12px 14px; }
-  .gallery-caption strong { font-size: 14.5px; }
-  .gallery-caption span { font-size: 12.5px; }
+  .gallery-caption strong { font-size: 15px; }
+  .gallery-caption span { font-size: 13px; }
+  .gallery-dot { height: 10px; width: 10px; }
+  .gallery-dot.active { width: 28px; }
   .gallery-thumbs { gap: 7px; }
-  .gallery-thumb { flex-direction: column; align-items: stretch; gap: 5px; padding: 5px; text-align: center; }
-  .gallery-thumb img { width: 100%; height: 52px; }
-  .gallery-thumb span { font-size: 11px; }
-  .page-footer { font-size: 11px; }
+  .gallery-thumb { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px; text-align: center; }
+  .gallery-thumb img { width: 100%; height: 54px; }
+  .gallery-thumb span { font-size: 11.5px; }
+  .page-footer { font-size: 11.5px; }
+}
+
+@media (max-width: 480px) {
+  .booking-fields { grid-template-columns: 1fr; gap: 12px; }
+  .booking-field:last-child { grid-column: auto; }
 }
 
 @media (max-width: 380px) {
-  .brand-shortcut { padding: 5px 8px; font-size: 10.5px; }
+  .brand-logo { height: 36px; }
+  .brand-shortcut { min-height: 38px; padding: 5px 8px; font-size: 10.5px; }
   .brand-contact-copy > span { font-size: 10.5px; }
-  .brand-contact-copy > small { font-size: 8.2px; }
+  .brand-contact-copy > small { font-size: 8.5px; }
   .brand-whatsapp-icon, .brand-location-icon { width: 15px; height: 15px; }
-  .day-badge { padding: 2px 3px; font-size: 7.2px; }
+  .day-number { width: 22px; height: 22px; font-size: 11.5px; }
+  .day-badge { padding: 2px 3.5px; font-size: 8.2px; }
+  .mobile-quick-nav .nav-link { font-size: 11.5px; padding: 0 6px; }
 }
 
 /* Animated Anime Assistant Mascot */
@@ -2075,11 +2130,12 @@ h1 {
 }
 
 @media (max-width: 600px) {
-  .main-content { padding-bottom: 108px; }
-  .mascot-widget { right: 12px; bottom: 12px; gap: 8px; }
-  .mascot-bubble { width: min(278px, calc(100vw - 24px)); padding: 12px 13px; }
-  .mascot-message { font-size: 12.5px; }
-  .mascot-avatar-button { width: 76px; height: 84px; }
+  .main-content { padding-bottom: calc(122px + env(safe-area-inset-bottom, 0px)); }
+  .mascot-widget { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+  .mascot-bubble { width: min(256px, calc(100vw - 24px)); padding: 10px 12px; border-radius: 15px 15px 5px 15px; }
+  .mascot-close { width: 28px; height: 28px; }
+  .mascot-message { font-size: 12px; line-height: 1.45; }
+  .mascot-avatar-button { width: 66px; height: 74px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2305,10 +2361,14 @@ h1 {
 }
 
 @media (max-width: 600px) {
-  .welcome-modal { padding: 14px; }
-  .welcome-modal-hero { padding: 20px 18px 14px; }
-  .welcome-modal-avatar { width: 84px; height: 92px; }
-  .welcome-modal-hero h2 { font-size: 20px; }
-  .welcome-modal-body { padding: 15px 16px 14px; font-size: 13.5px; }
-  .welcome-modal-actions { padding: 0 16px 18px; }
+  .welcome-modal { padding: 12px; }
+  .welcome-modal-card { max-height: calc(100dvh - 24px); border-radius: 20px; }
+  .welcome-modal-close { width: 36px; height: 36px; top: 12px; right: 12px; }
+  .welcome-modal-hero { padding: 18px 16px 12px; }
+  .welcome-modal-avatar { width: 78px; height: 86px; }
+  .welcome-modal-hero h2 { font-size: 19px; }
+  .welcome-modal-body { padding: 14px 16px 12px; font-size: 13.5px; gap: 11px; }
+  .welcome-modal-actions { padding: 0 16px 16px; gap: 8px; }
+  .welcome-modal-primary { min-height: 50px; font-size: 14.5px; }
+  .welcome-modal-whatsapp { min-height: 46px; }
 }
