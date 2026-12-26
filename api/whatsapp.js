@@ -16,6 +16,7 @@ const {
   recordExpenseToSheet,
   fetchExpensesFromSheet,
   deleteExpenseInSheet,
+  fetchMonthlyRoomRecap,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -359,6 +360,23 @@ const ADMIN_TOOL_DECLARATIONS = [
         keterangan: {
           type: "STRING",
           description: "Opsional: kata kunci keterangan pengeluaran yang akan dihapus.",
+        },
+      },
+    },
+  },
+  {
+    name: "rekap_tamu_kamar",
+    description: "KHUSUS ADMIN (Bang Arief): Merekap siapa saja tamu/pengguna kamar dalam satu bulan tertentu pada kamar tertentu (misal Almaheera, Deenaya, B1, B2, B3) atau semua kamar dari tab Booking.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        bulan: {
+          type: "STRING",
+          description: "Opsional: bulan yang direkap dalam format YYYY-MM (misal '2026-12'). Kosongkan untuk bulan ini WIB.",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional: nama atau nomor kamar tertentu (misal 'Almaheera', 'Deenaya', 'B1', 'B2', 'B3', '5', '6'). Kosongkan jika ingin rekap semua kamar.",
         },
       },
     },
@@ -1423,6 +1441,7 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
+      "- Jika Bang Arief menanyakan rekap siapa saja pengguna/tamu kamar dalam 1 bulan pada kamar tertentu atau semua kamar (misal: 'rekap tamu kamar Almaheera bulan Desember', 'siapa saja yang pakai Deenaya bulan ini?', 'rekap penghuni B1 bulan November'), panggil tool `rekap_tamu_kamar` lalu tampilkan daftar yang rapi berisi nama tamu, tanggal check-in–check-out, jumlah malam, total booking, dan total malam terisi.",
       "- Jika Bang Arief meminta mencatat pengeluaran (misal: 'catat pengeluaran perbaikan AC hari ini pergantian transistor 420.000', 'beli token listrik 100rb', dll.), segera panggil tool `catat_pengeluaran` (ubah nominal menjadi angka rupiah bulat seperti `420000`, tentukan kategori yang pas, default tanggal hari ini WIB). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
       "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
       "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
@@ -2168,6 +2187,19 @@ async function executeToolCall(call, context) {
       id: String(args.id || "").trim(),
       tanggal: String(args.tanggal || "").trim(),
       keterangan: String(args.keterangan || "").trim(),
+    });
+  }
+
+  if (call.name === "rekap_tamu_kamar") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat melihat rekap tamu bulanan." };
+    }
+    const month = /^\d{4}-\d{2}$/.test(String(args.bulan || "").trim())
+      ? String(args.bulan).trim()
+      : getSingkawangTodayKey().slice(0, 7);
+    return fetchMonthlyRoomRecap({
+      month,
+      room: String(args.kamar || "").trim(),
     });
   }
 

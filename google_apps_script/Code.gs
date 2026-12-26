@@ -1048,6 +1048,137 @@ function deleteExpenseFromSheet(spreadsheet, payload) {
   };
 }
 
+function readMonthlyRoomRecap(spreadsheet, monthFilter, roomFilter) {
+  const sheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
+  const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
+  const cleanMonth = /^\d{4}-\d{2}$/.test(String(monthFilter || "").trim())
+    ? String(monthFilter).trim()
+    : todayIso.slice(0, 7);
+
+  if (!sheet || sheet.getLastRow() < 2) {
+    return {
+      month: cleanMonth,
+      room_filter: String(roomFilter || "").trim(),
+      total_bookings: 0,
+      total_nights_in_month: 0,
+      unique_guests: 0,
+      items: [],
+    };
+  }
+
+  const parts = cleanMonth.split("-");
+  const yearNum = Number(parts[0]);
+  const monthNum = Number(parts[1]);
+  const monthStartDate = new Date(yearNum, monthNum - 1, 1);
+  const nextMonthStartDate = new Date(yearNum, monthNum, 1);
+  const monthStartIso = Utilities.formatDate(monthStartDate, "Asia/Pontianak", "yyyy-MM-dd");
+  const nextMonthStartIso = Utilities.formatDate(nextMonthStartDate, "Asia/Pontianak", "yyyy-MM-dd");
+
+  const rawRoomFilter = String(roomFilter || "").trim().toLowerCase();
+  let normalizedRoomFilter = rawRoomFilter;
+  if (rawRoomFilter === "a" || rawRoomFilter === "alma" || rawRoomFilter === "5") {
+    normalizedRoomFilter = "almaheera";
+  } else if (rawRoomFilter === "d" || rawRoomFilter === "dena" || rawRoomFilter === "6") {
+    normalizedRoomFilter = "deenaya";
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_booking", "booking_id"]);
+  const labelCol = findColumnByAliases(headers, ["label_kalender", "label_kalendar"]);
+  const roomCol = findColumnByAliases(headers, ["kamar"]);
+  const checkInCol = findColumnByAliases(headers, ["check_in", "checkin"]);
+  const checkOutCol = findColumnByAliases(headers, ["check_out", "checkout"]);
+  const idTamuCol = findColumnByAliases(headers, ["id_tamu", "tamu_id"]);
+  const namaCol = findColumnByAliases(headers, ["tamu", "nama_tamu", "nama", "nama_lengkap", "name", "pelanggan"]);
+  const hpCol = findColumnByAliases(headers, ["nomor_wa", "no_wa", "no_hp", "nomor_hp", "no_telepon", "no_telp", "telepon", "telp", "hp", "whatsapp", "wa"]);
+  const payCol = findColumnByAliases(headers, ["pembayaran", "bayar", "harga", "total", "nominal", "tarif"]);
+  if (checkInCol === -1 || checkOutCol === -1) {
+    return {
+      month: cleanMonth,
+      room_filter: String(roomFilter || "").trim(),
+      total_bookings: 0,
+      total_nights_in_month: 0,
+      unique_guests: 0,
+      items: [],
+    };
+  }
+
+  const phoneLookup = buildGuestPhoneLookup(spreadsheet);
+  const dayMs = 86400000;
+  const items = [];
+  const guestNameSet = {};
+  let totalNightsInMonth = 0;
+
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const labelRoom = labelCol === -1 ? "" : String(row[labelCol] || "").trim();
+    const roomNum = roomCol === -1 ? "" : String(row[roomCol] || "").trim();
+    const resolvedRoom = labelRoom || ROOM_BY_NUMBER[roomNum] || (roomNum ? ("Kamar " + roomNum) : "");
+    if (!resolvedRoom) continue;
+
+    if (normalizedRoomFilter) {
+      const matchesLabel = resolvedRoom.toLowerCase() === normalizedRoomFilter;
+      const matchesNum = roomNum.toLowerCase() === rawRoomFilter;
+      const matchesPrefix = resolvedRoom.toLowerCase().indexOf(normalizedRoomFilter) !== -1;
+      if (!matchesLabel && !matchesNum && !matchesPrefix) continue;
+    }
+
+    const checkIn = formatCellDate(row[checkInCol]);
+    const checkOut = formatCellDate(row[checkOutCol]);
+    if (!checkIn || !checkOut || checkOut <= checkIn) continue;
+
+    if (!(checkIn < nextMonthStartIso && checkOut > monthStartIso)) continue;
+
+    const inDate = parseIsoDateToLocalDate(checkIn);
+    const outDate = parseIsoDateToLocalDate(checkOut);
+    if (!inDate || !outDate) continue;
+
+    const totalNights = Math.max(1, Math.round((outDate.getTime() - inDate.getTime()) / dayMs));
+    const overlapStart = Math.max(inDate.getTime(), monthStartDate.getTime());
+    const overlapEnd = Math.min(outDate.getTime(), nextMonthStartDate.getTime());
+    const nightsInMonth = Math.max(1, Math.round((overlapEnd - overlapStart) / dayMs));
+    totalNightsInMonth += nightsInMonth;
+
+    const guestName = namaCol === -1 ? "" : String(row[namaCol] || "").trim();
+    const guestId = idTamuCol === -1 ? "" : String(row[idTamuCol] || "").trim();
+    let guestPhone = hpCol === -1 ? "" : String(row[hpCol] || "").trim();
+    if (!guestPhone) {
+      if (guestId && phoneLookup.byId[guestId.toLowerCase()]) {
+        guestPhone = phoneLookup.byId[guestId.toLowerCase()];
+      } else if (guestName && phoneLookup.byName[guestName.toLowerCase()]) {
+        guestPhone = phoneLookup.byName[guestName.toLowerCase()];
+      }
+    }
+    const paymentRaw = payCol === -1 ? "" : String(row[payCol] || "").trim();
+    if (guestName) guestNameSet[guestName.toLowerCase()] = true;
+
+    items.push({
+      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      room: resolvedRoom,
+      room_number: roomNum,
+      guest_name: guestName || "(Tanpa nama)",
+      guest_phone: guestPhone,
+      check_in: checkIn,
+      check_out: checkOut,
+      nights: totalNights,
+      nights_in_month: nightsInMonth,
+      payment: paymentRaw,
+    });
+  }
+
+  items.sort((a, b) => (a.check_in < b.check_in ? -1 : (a.check_in > b.check_in ? 1 : 0)));
+
+  return {
+    month: cleanMonth,
+    room_filter: String(roomFilter || "").trim(),
+    total_bookings: items.length,
+    total_nights_in_month: totalNightsInMonth,
+    unique_guests: Object.keys(guestNameSet).length,
+    items,
+  };
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -1070,6 +1201,13 @@ function doGet(e) {
     }
     if (e && e.parameter && e.parameter.include_expenses === "1") {
       responsePayload.expenses = readExpenses(spreadsheet, e.parameter.month || "");
+    }
+    if (e && e.parameter && e.parameter.include_recap === "1") {
+      responsePayload.room_recap = readMonthlyRoomRecap(
+        spreadsheet,
+        e.parameter.month || "",
+        e.parameter.room || "",
+      );
     }
     if (e && e.parameter && e.parameter.debug === "1") {
       const bookingSheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
