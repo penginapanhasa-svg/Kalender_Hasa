@@ -633,6 +633,57 @@ h1 {
 
 .whatsapp-button:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 2px; }
 
+.whatsapp-button.is-wa-attention {
+  animation: waAttentionPulse 1.2s ease-in-out infinite;
+}
+
+.whatsapp-button.is-wa-attention:hover {
+  animation-play-state: paused;
+}
+
+.wa-guide-tooltip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid #136c37;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #15763c 0%, #1d904c 100%);
+  box-shadow: 0 8px 20px rgba(21, 118, 60, 0.24);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  animation: roomTooltipBob 1.35s ease-in-out infinite;
+}
+
+.wa-guide-tooltip[hidden] { display: none; }
+
+.wa-guide-tooltip::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: 28px;
+  width: 12px;
+  height: 12px;
+  border-right: 1px solid #136c37;
+  border-bottom: 1px solid #136c37;
+  background: #188243;
+  transform: rotate(45deg);
+}
+
+@keyframes waAttentionPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 8px 20px rgba(21, 118, 60, 0.26), 0 0 0 0 rgba(38, 159, 97, 0.6);
+  }
+  50% {
+    transform: scale(1.015);
+    box-shadow: 0 12px 26px rgba(21, 118, 60, 0.42), 0 0 0 7px rgba(38, 159, 97, 0);
+  }
+}
+
 .pick-other-date-button {
   display: inline-flex;
   min-height: 48px;
@@ -1950,6 +2001,51 @@ h1 {
   line-height: 1.5;
 }
 
+.mascot-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.mascot-quick-actions[hidden] { display: none; }
+
+.mascot-chip-button {
+  display: inline-flex;
+  min-height: 32px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 9px;
+  border: 1px solid var(--olive-border);
+  border-radius: 9px;
+  background: var(--olive-soft);
+  color: var(--olive-deep);
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: transform .14s ease, background .14s ease, border-color .14s ease, box-shadow .14s ease;
+}
+
+.mascot-chip-button:hover {
+  transform: translateY(-1px);
+  border-color: var(--olive);
+  background: #e1eedb;
+}
+
+.mascot-chip-button.is-primary {
+  border-color: var(--olive-deep);
+  background: linear-gradient(180deg, #527844 0%, #3d5d31 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(51, 80, 41, 0.2);
+}
+
+.mascot-chip-button.is-primary:hover {
+  background: linear-gradient(180deg, #47683a 0%, #335029 100%);
+}
+
 .mascot-action-button {
   display: inline-flex;
   width: 100%;
@@ -2319,6 +2415,50 @@ h1 {
 
 .welcome-modal-body strong { color: var(--ink); }
 
+.welcome-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.welcome-choice-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 68px;
+  padding: 9px 6px;
+  border: 1.5px solid var(--olive-border);
+  border-radius: 13px;
+  background: var(--olive-soft);
+  color: var(--olive-deep);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.welcome-choice-button svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  color: var(--olive);
+}
+
+.welcome-choice-button:hover {
+  transform: translateY(-1px);
+  border-color: var(--olive);
+  background: #e2efdc;
+  box-shadow: 0 5px 14px rgba(51, 80, 41, 0.14);
+}
+
+.welcome-choice-button:active {
+  transform: scale(0.97);
+}
+
 .welcome-modal-notice {
   padding: 12px 14px;
   border: 1px solid var(--terracotta-border);
@@ -2421,7 +2561,9 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-modal-primary {
+  .welcome-modal-primary,
+  .whatsapp-button.is-wa-attention,
+  .wa-guide-tooltip {
     animation: none;
   }
 }

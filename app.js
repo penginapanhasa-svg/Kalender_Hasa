@@ -27,6 +27,7 @@ const elements = {
   bookingTotal: document.querySelector("#booking-total"),
   bookingTotalLabel: document.querySelector("#booking-total-label"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
+  waGuideTooltip: document.querySelector("#wa-guide-tooltip"),
   bookingPickOtherDate: document.querySelector("#booking-pick-other-date"),
   calendarSection: document.querySelector("#kalender"),
   calendarFrame: document.querySelector(".calendar-frame"),
@@ -41,12 +42,17 @@ const mascotElements = {
   widget: document.querySelector("#mascot-widget"),
   bubble: document.querySelector("#mascot-bubble"),
   message: document.querySelector("#mascot-message"),
+  quickActions: document.querySelector("#mascot-quick-actions"),
   pickOtherDate: document.querySelector("#mascot-pick-other-date"),
   toggle: document.querySelector("#mascot-toggle"),
   close: document.querySelector("#mascot-close"),
 };
 let mascotCelebrateTimer = null;
 let calendarSpotlightTimer = null;
+let waGuideActive = false;
+let waGuideFocusTimer = null;
+let roomSelectTouched = false;
+let roomBlurTimer = null;
 let mascotDismissed = false;
 let mascotBookingMessage = "";
 
@@ -248,7 +254,37 @@ function guideUserToRoomCount({ scroll = true } = {}) {
 
 function dismissRoomGuide() {
   roomGuideActive = false;
+  roomSelectTouched = false;
   setRoomGuideTooltip(false);
+}
+
+function setWhatsAppGuide(visible) {
+  waGuideActive = Boolean(visible);
+  if (elements.waGuideTooltip) {
+    elements.waGuideTooltip.hidden = !waGuideActive;
+  }
+  if (elements.bookingWhatsApp) {
+    elements.bookingWhatsApp.classList.toggle("is-wa-attention", waGuideActive);
+  }
+}
+
+function guideUserToWhatsApp() {
+  if (!elements.bookingWhatsApp || elements.bookingWhatsApp.hidden) {
+    setWhatsAppGuide(false);
+    return;
+  }
+  setWhatsAppGuide(true);
+  if (waGuideFocusTimer) window.clearTimeout(waGuideFocusTimer);
+  elements.bookingWhatsApp.scrollIntoView({ behavior: "smooth", block: "center" });
+  waGuideFocusTimer = window.setTimeout(() => {
+    if (elements.bookingWhatsApp && typeof elements.bookingWhatsApp.focus === "function") {
+      try {
+        elements.bookingWhatsApp.focus({ preventScroll: true });
+      } catch {
+        elements.bookingWhatsApp.focus();
+      }
+    }
+  }, 360);
 }
 
 function setPickOtherDateVisible(visible) {
@@ -258,6 +294,46 @@ function setPickOtherDateVisible(visible) {
   if (mascotElements.pickOtherDate) {
     mascotElements.pickOtherDate.hidden = !visible;
   }
+  if (mascotElements.quickActions) {
+    mascotElements.quickActions.hidden = Boolean(visible);
+  }
+}
+
+function spotlightCalendarFrame() {
+  if (!elements.calendarFrame) return;
+  elements.calendarFrame.classList.remove("is-date-spotlight");
+  void elements.calendarFrame.offsetWidth;
+  elements.calendarFrame.classList.add("is-date-spotlight");
+  if (calendarSpotlightTimer) window.clearTimeout(calendarSpotlightTimer);
+  calendarSpotlightTimer = window.setTimeout(() => {
+    if (elements.calendarFrame) elements.calendarFrame.classList.remove("is-date-spotlight");
+  }, 1450);
+}
+
+function navigateFromHaifa(targetHash) {
+  const cleanHash = String(targetHash || "#kalender").trim();
+  const section = document.querySelector(cleanHash);
+  if (!section) return;
+  setActiveNavByHash(cleanHash);
+  section.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  if (cleanHash === "#kalender") {
+    spotlightCalendarFrame();
+    notifyMascot(
+      "Yuk, ketuk tanggal masuk & tanggal keluar langsung di kalender untuk cek harga ya~",
+      { open: !mascotDismissed, excited: true, mood: "happy" },
+    );
+  } else if (cleanHash === "#lokasi") {
+    notifyMascot(
+      "Ini lokasi Penginapan Hasa di Singkawang, dekat Singkawang Grand Mall! Bisa langsung klik Menuju lokasi sekarang ya~",
+      { open: !mascotDismissed, excited: true, mood: "happy" },
+    );
+  } else if (cleanHash === "#galeri") {
+    notifyMascot(
+      "Ini galeri foto kamar tidur, tampak depan, dan kamar mandinya! Geser ke kiri/kanan untuk lihat semua foto ya~",
+      { open: !mascotDismissed, excited: true, mood: "happy" },
+    );
+  }
 }
 
 function jumpToCalendarForOtherDate() {
@@ -265,6 +341,7 @@ function jumpToCalendarForOtherDate() {
   elements.bookingCheckOut.value = "";
   calendarSelectionStage = "checkin";
   dismissRoomGuide();
+  setWhatsAppGuide(false);
   updateCheckoutMinimum();
   renderBookingQuote();
   renderCalendar();
@@ -275,15 +352,7 @@ function jumpToCalendarForOtherDate() {
   if (elements.calendarSection) {
     elements.calendarSection.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  if (elements.calendarFrame) {
-    elements.calendarFrame.classList.remove("is-date-spotlight");
-    void elements.calendarFrame.offsetWidth;
-    elements.calendarFrame.classList.add("is-date-spotlight");
-    if (calendarSpotlightTimer) window.clearTimeout(calendarSpotlightTimer);
-    calendarSpotlightTimer = window.setTimeout(() => {
-      if (elements.calendarFrame) elements.calendarFrame.classList.remove("is-date-spotlight");
-    }, 1450);
-  }
+  spotlightCalendarFrame();
 }
 
 function renderBookingQuote() {
@@ -291,6 +360,7 @@ function renderBookingQuote() {
   updateCalendarHelpText();
   updateRoomAttention(false);
   setPickOtherDateVisible(false);
+  setWhatsAppGuide(false);
   elements.bookingWhatsApp.hidden = true;
   elements.bookingDetails.hidden = true;
   elements.bookingStatus.className = "booking-status";
@@ -786,24 +856,42 @@ function handleCheckOutUpdate() {
   }
 }
 function handleRoomCountUpdate() {
+  if (roomBlurTimer) window.clearTimeout(roomBlurTimer);
   dismissRoomGuide();
   renderBookingQuote();
+  if (!elements.bookingWhatsApp.hidden) {
+    guideUserToWhatsApp();
+  }
 }
 elements.bookingCheckIn.addEventListener("input", handleCheckInUpdate);
 elements.bookingCheckIn.addEventListener("change", handleCheckInUpdate);
 elements.bookingCheckOut.addEventListener("input", handleCheckOutUpdate);
 elements.bookingCheckOut.addEventListener("change", handleCheckOutUpdate);
+elements.bookingRoomCount.addEventListener("pointerdown", () => {
+  if (roomGuideActive) roomSelectTouched = true;
+});
+elements.bookingRoomCount.addEventListener("keydown", () => {
+  if (roomGuideActive) roomSelectTouched = true;
+});
+elements.bookingRoomCount.addEventListener("blur", () => {
+  if (!roomGuideActive || !roomSelectTouched) return;
+  if (roomBlurTimer) window.clearTimeout(roomBlurTimer);
+  roomBlurTimer = window.setTimeout(() => {
+    if (roomGuideActive) handleRoomCountUpdate();
+  }, 140);
+});
 elements.bookingRoomCount.addEventListener("input", handleRoomCountUpdate);
 elements.bookingRoomCount.addEventListener("change", handleRoomCountUpdate);
 if (elements.roomGuideTooltip) {
   elements.roomGuideTooltip.addEventListener("click", (event) => {
     event.preventDefault();
+    if (roomGuideActive) roomSelectTouched = true;
     if (elements.bookingRoomCount) elements.bookingRoomCount.focus();
   });
 }
 elements.bookingWhatsApp.addEventListener("click", () => {
   dismissRoomGuide();
-  renderBookingQuote();
+  setWhatsAppGuide(false);
 });
 if (elements.bookingPickOtherDate) {
   elements.bookingPickOtherDate.addEventListener("click", jumpToCalendarForOtherDate);
@@ -817,6 +905,7 @@ if (elements.calendarResetDates) {
     elements.bookingCheckOut.value = "";
     calendarSelectionStage = "checkin";
     dismissRoomGuide();
+    setWhatsAppGuide(false);
     updateCheckoutMinimum();
     renderBookingQuote();
     renderCalendar();
@@ -1031,7 +1120,7 @@ function initMascotAssistant() {
   const sectionMessages = {
     kalender: () => (
       mascotBookingMessage
-      || "Hai! Aku Haifa~ Ketuk tanggal check-in & check-out langsung di kalender untuk cek harga ya!"
+      || "Hai! Aku Haifa~ Mau booking kamar, cek lokasi, atau cek foto kamar dulu?"
     ),
     lokasi: () => (
       "Ini Penginapan Hasa, dekat Singkawang Grand Mall loh — tengah kota banget! Langsung klik Menuju lokasi sekarang ya~"
@@ -1040,6 +1129,14 @@ function initMascotAssistant() {
       "Ini foto kamar tidur, tampak depan, dan kamar mandinya! Geser ke kiri atau kanan untuk lihat semuanya ya~"
     ),
   };
+
+  if (mascotElements.quickActions) {
+    mascotElements.quickActions.querySelectorAll("[data-haifa-go]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        navigateFromHaifa(btn.getAttribute("data-haifa-go") || "#kalender");
+      });
+    });
+  }
 
   let activeSectionId = "kalender";
 
@@ -1137,6 +1234,14 @@ function initWelcomeModal() {
 
   modal.querySelectorAll("[data-welcome-close]").forEach((el) => {
     el.addEventListener("click", closeWelcomeModal);
+  });
+
+  modal.querySelectorAll("[data-haifa-go]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetHash = btn.getAttribute("data-haifa-go") || "#kalender";
+      closeWelcomeModal();
+      window.setTimeout(() => navigateFromHaifa(targetHash), 80);
+    });
   });
 
   document.addEventListener("keydown", (event) => {

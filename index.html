@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=51" />
+    <link rel="stylesheet" href="./styles.css?v=52" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=52" defer></script>
+    <script src="./app.js?v=53" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -252,6 +252,12 @@
                       <span id="booking-total-label">Total harga</span>
                       <strong id="booking-total">—</strong>
                     </div>
+                    <div class="wa-guide-tooltip" id="wa-guide-tooltip" role="status" aria-live="polite" hidden>
+                      <span class="room-guide-avatar" aria-hidden="true">H</span>
+                      <span class="room-guide-text">
+                        <strong>Haifa:</strong> Data sudah lengkap! Klik <em>Konfirmasi via WhatsApp</em> di bawah ya 👇
+                      </span>
+                    </div>
                     <a
                       class="whatsapp-button"
                       id="booking-whatsapp"
@@ -474,8 +480,32 @@
         </div>
         <div class="welcome-modal-body">
           <p>
-            Halo, aku <strong>Haifa</strong>, <strong>robot asisten virtual</strong> Penginapan Hasa. Di sini kamu bisa melihat <strong>informasi Penginapan Hasa selengkapnya</strong>—mulai dari cek kamar, harga, foto, hingga lokasi—atau tanya langsung ke Haifa lewat WhatsApp.
+            Halo, aku <strong>Haifa</strong>, <strong>robot asisten virtual</strong> Penginapan Hasa. Mau <strong>booking kamar</strong>, <strong>cek lokasi</strong>, atau <strong>cek foto</strong> kamar dulu nih? Pilih langsung tombol di bawah ya!
           </p>
+          <div class="welcome-choice-grid" role="group" aria-label="Pilihan cepat Haifa">
+            <button class="welcome-choice-button" type="button" data-haifa-go="#kalender">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
+                <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17"></path>
+              </svg>
+              <span>Booking kamar</span>
+            </button>
+            <button class="welcome-choice-button" type="button" data-haifa-go="#lokasi">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"></path>
+                <circle cx="12" cy="10" r="2.3"></circle>
+              </svg>
+              <span>Cek lokasi</span>
+            </button>
+            <button class="welcome-choice-button" type="button" data-haifa-go="#galeri">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3.5" y="5" width="17" height="14" rx="2.5"></rect>
+                <circle cx="9" cy="10" r="1.4"></circle>
+                <path d="m20.5 15.5-4.8-4.5-6.2 6"></path>
+              </svg>
+              <span>Cek foto</span>
+            </button>
+          </div>
           <div class="welcome-modal-notice">
             <strong>Pembayaran Resmi &amp; Bantuan Langsung</strong>
             <p>
@@ -505,8 +535,13 @@
           </button>
         </div>
         <p class="mascot-message" id="mascot-message">
-          Hai! Aku Haifa~ Ketuk tanggal check-in &amp; check-out langsung di kalender atas untuk cek harga ya!
+          Hai! Aku Haifa~ Mau booking kamar, cek lokasi, atau cek foto kamar dulu?
         </p>
+        <div class="mascot-quick-actions" id="mascot-quick-actions" role="group" aria-label="Menu cepat Haifa">
+          <button class="mascot-chip-button is-primary" type="button" data-haifa-go="#kalender">Booking kamar</button>
+          <button class="mascot-chip-button" type="button" data-haifa-go="#lokasi">Cek lokasi</button>
+          <button class="mascot-chip-button" type="button" data-haifa-go="#galeri">Cek foto</button>
+        </div>
         <button
           class="mascot-action-button"
           id="mascot-pick-other-date"
