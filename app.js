@@ -53,8 +53,11 @@ const AUTO_REFRESH_INTERVAL_MS = 30000;
 const DAY_MS = 86400000;
 const WHATSAPP_NUMBER = "628980398712";
 const HOLIDAY_SURCHARGE = 100000;
-const SPECIAL_RATE_DATE = "2026-12-31";
-const SPECIAL_NIGHTLY_RATE = 230000;
+const SPECIAL_NIGHTLY_RATES = new Map([
+  ["2026-12-31", 230000], // Malam Tahun Baru 2027
+  ["2027-02-19", 250000], // Sehari sebelum Cap Go Meh 2027 (Jumat, 19 Februari 2027)
+  ["2027-02-20", 180000], // Hari Cap Go Meh 2027 (Sabtu, 20 Februari 2027)
+]);
 const SHORT_HOLIDAY_NIGHTLY_RATE = 180000;
 const DAILY_WEEKDAY_RATE = 150000;
 const DAILY_PEAK_RATE = 180000;
@@ -284,8 +287,8 @@ function renderBookingQuote() {
   const holidaySurcharge = holidayNights > 0 && nights > 2 ? HOLIDAY_SURCHARGE : 0;
   const baseStayCostPerRoom = nightTimestamps.reduce((sum, nightTimestamp) => {
     const nightDateKey = dateKeyFromTimestamp(nightTimestamp);
-    if (nightDateKey === SPECIAL_RATE_DATE) {
-      return sum + SPECIAL_NIGHTLY_RATE;
+    if (SPECIAL_NIGHTLY_RATES.has(nightDateKey)) {
+      return sum + SPECIAL_NIGHTLY_RATES.get(nightDateKey);
     }
     if (isShortHolidayStay) {
       return sum + SHORT_HOLIDAY_NIGHTLY_RATE;

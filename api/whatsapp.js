@@ -280,7 +280,7 @@ const ADMIN_TOOL_DECLARATIONS = [
         },
         pesan_rapi: {
           type: "STRING",
-          description: "Isi pesan final siap kirim yang sudah dirapikan dan disesuaikan bahasanya oleh Haifa. Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten, boleh sebut nama kamar Almaheera/Deenaya, gunakan kata sopan 'siapkan kamar'. Untuk tamu: sapa sopan dengan 'Halo Kak ..., saya *Haifa* (asisten Penginapan Hasa).' dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya.",
+          description: "Isi pesan final siap kirim yang sudah dirapikan dan disesuaikan bahasanya oleh Haifa. Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi ☀️' TANPA perkenalan robot asisten, boleh sebut nama kamar Almaheera/Deenaya, gunakan kata sopan 'siapkan kamar'. Untuk tamu: sapa sopan dengan 'Halo Kak ..., saya *Haifa* (asisten Penginapan Hasa).' dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya.",
         },
         nama_tamu: {
           type: "STRING",
@@ -1299,7 +1299,7 @@ function formatCopyableBankAccountReply(replyText, extraInfo) {
 function stripRepeatedGreeting(replyText) {
   const clean = String(replyText || "").trim();
   if (!clean) return clean;
-  const greetingPattern = /^(?:halo+|hai+|hi+|selamat\s+(?:pagi|siang|sore|malam))(?:\s+(?:kak(?:ak)?(?:\s+[A-Za-zÀ-ÿ*]+)?|bapak\/ibu|bapak|ibu|bang(?:\s+[A-Za-zÀ-ÿ*]+)?|mas|mbak))?[\s,!.:—–\-🙏🌷😊🙂]+/i;
+  const greetingPattern = /^(?:halo+|hai+|hi+|selamat\s+(?:pagi|siang|sore|malam))(?:\s+(?:kak(?:ak)?(?:\s+[A-Za-zÀ-ÿ*]+)?|bapak\/ibu|bapak|ibu|bang(?:\s+[A-Za-zÀ-ÿ*]+)?|mas|mbak))?[\s,!.:—–\-🙏🌷☀️☀😊🙂]+/i;
   const stripped = clean.replace(greetingPattern, "").trim();
   if (!stripped || stripped.length < 8) return clean;
   return stripped.charAt(0).toUpperCase() + stripped.slice(1);
@@ -1473,7 +1473,7 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan rekap siapa saja pengguna/tamu kamar dalam 1 bulan pada kamar tertentu atau semua kamar (misal: 'rekap tamu kamar Almaheera bulan Desember', 'siapa saja yang pakai Deenaya bulan ini?', 'rekap penghuni B1 bulan November'), panggil tool `rekap_tamu_kamar` lalu tampilkan daftar yang rapi berisi nama tamu, tanggal check-in–check-out, jumlah malam, total booking, dan total malam terisi.",
       "- Jika Bang Arief menanyakan rekap pemasukan / pendapatan / omzet / keuangan / laba bersih bulan ini, bulan tertentu, tahun tertentu, atau per kamar (misal: 'rekap pemasukan bulan ini', 'pemasukan bulan November', 'pemasukan Almaheera Desember', 'rekap pemasukan tahun 2026'), panggil tool `rekap_pemasukan`. Rekap pendapatan kamar HANYA menghitung kamar *Almaheera* dan *Deenaya* (kamar lain seperti B1/B2/B3/A3/A4 tidak dihitung), dan booking yang belum ada harganya di kolom `Pembayaran` otomatis langsung diestimasikan tarif resminya serta sudah digabung ke `total_income_formatted`, rincian per kamar (`by_room`), dan saldo bersih (`net_income_formatted`). Tampilkan secara rapi: total pemasukan (`total_income_formatted`), rincian per kamar (`Almaheera` & `Deenaya`), total pengeluaran (`expense_summary.total_formatted`), dan saldo bersih (`net_income_formatted`). Jika `estimated_missing_count > 0`, tambahkan 1 baris catatan singkat berapa booking yang memakai estimasi tarif resmi beserta nominal estimasinya (`estimated_missing_formatted`).",
       "- Jika Bang Arief meminta mencatat pengeluaran: SEMUA 5 kolom di tab `Pengeluaran` WAJIB lengkap (`Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, dan `Tanggal`). ATURAN WAJIB: periksa dulu apakah ada informasi yang kurang atau belum disebut Bang Arief — khususnya `Kamar` (jangan asal isi `Umum` jika Bang Arief belum menyebutkan untuk kamar mana), `Tanggal` (hanya isi hari ini WIB jika Bang Arief memang menyebut 'hari ini' atau tanggal pasti), `Kategori Pengeluaran`, `Keterangan`, atau `Nominal`. Jika ADA SATU SAJA yang kurang/belum pasti, JANGAN panggil `catat_pengeluaran` dulu — tanyakan konfirmasi singkat & jelas dalam 1 pesan ke Bang Arief agar semua kolom lengkap (boleh sertakan usulan kategori atau tanggal hari ini agar Bang Arief tinggal jawab singkat). Baru setelah lengkap & terkonfirmasi, panggil `catat_pengeluaran`, lalu tampilkan ringkasan seluruh kolom yang tersimpan (`ID`, `Kategori Pengeluaran`, `Keterangan`, `Kamar`, `Nominal`, `Tanggal`). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan/tahun tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
-      "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
+      "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi ☀️' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
       "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
     ].join("\n")
@@ -1494,8 +1494,8 @@ function buildSystemInstruction(
       "- JANGAN memperkenalkan diri lagi sebagai robot/asisten Penginapan Hasa (Kak Mimi dan tim staf sudah mengenal Haifa); langsung ke inti pesan.",
       "- Khusus untuk tim staf internal, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*), status kosong/terisi tiap kamar, serta jadwal *check-in* dan *check-out*.",
       "- Setiap kali staf bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat. Jika menanyakan ketersediaan atau harga tanggal tertentu, gunakan `cek_kamar_dan_harga` atau `cek_tanggal_tersedia`.",
-      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar tim *bersiap-siap* menyambut tamu serta tetap cek air, listrik, dan memastikan WC dalam kondisi bersih.",
-      "- Jika staf membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏*",
+      "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar tim *bersiap-siap* menyambut tamu serta tetap cek air dan memastikan WC dalam kondisi bersih.",
+      "- Jika staf membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak, semangat ya! Tetap cek air dan kebersihan WC ya 🙏*",
       "- JANGAN menanyakan kepada Kak Mimi apakah kamar sudah selesai disiapkan/dibersihkan; ke Kak Mimi cukup informasikan jadwal kamar check-in dan check-out saja.",
       "- BATASAN KEAMANAN PENTING: Jangan arahkan staf ke alur pembayaran tamu atau pesan pembuka tamu. Jika anggota grup staf selain Bang Arief meminta mengunci kamar, membuka kunci, atau menghapus/mengubah booking maupun mengecek mutasi BRImo, TOLAK DENGAN SOPAN dan sampaikan bahwa penguncian atau perubahan jadwal booking hanya boleh dilakukan langsung oleh *Bang Arief* (085787387758).",
     ].join("\n")
@@ -1543,11 +1543,11 @@ function buildSystemInstruction(
     "- Jam Check-out standar: maksimal pukul *12.00 WIB*. Jika tamu yang menginap hari ini menanyakan tambahan waktu (late check-out), cek ketersediaan hari ini dengan `cek_kamar_dan_harga` terlebih dahulu: jika penuh/ada tamu lain check-in hari ini, sampaikan dengan sopan bahwa waktu check-out jam 12.00 WIB karena staf perlu membersihkan dan menyiapkan kamar untuk tamu lain; jika masih tersedia/kosong, persilakan konfirmasi tambahan waktunya ke Bang Arief di *085787387758*.",
     "- Pembayaran & Aturan Pembatalan / DP (WAJIB selalu utamakan isi terbaru dari tab `Info_Bot` pada `Info tambahan resmi` di bawah): pembayaran dilakukan lunas (*full payment*) untuk mengunci kamar. Jika tamu menanyakan soal DP, pembatalan, atau pengembalian dana (refund), sampaikan dengan ramah sesuai `Info_Bot`: pembatalan paling lambat *H-1* mendapat pengembalian dana *100%*, sedangkan pembatalan pada *hari H* mendapat pengembalian dana *50%* dari total pembayaran.",
     "- Tarif resmi (selalu gunakan tool `cek_kamar_dan_harga` untuk menghitung angka pasti, jangan hitung manual di luar tool):",
-    "  • Harian (1–2 malam, di luar 24 Des–4 Jan): Rp150.000/malam (Minggu–Jumat), Rp180.000/malam khusus malam Sabtu & H-1 hari libur nasional 2027.",
+    "  • Harian (1–2 malam, di luar 24 Des–4 Jan): Rp150.000/malam (Minggu–Jumat), Rp180.000/malam khusus hari Sabtu (check-in Sabtu) & H-1 hari libur nasional 2027.",
     "  • 3–7 malam: Rp125.000/malam.",
     "  • 8–14 malam: Rp100.000/malam.",
     "  • >14 malam: tarif bulanan (konfirmasi admin).",
-    "  • Periode spesial 24 Des–4 Jan: tarif khusus sesuai kalkulasi tool.",
+    "  • Periode spesial 24 Des–4 Jan & malam khusus (31 Des 2026: Rp230.000/malam, H-1 Cap Go Meh Jumat 19 Feb 2027: Rp250.000/malam, Hari Cap Go Meh Sabtu 20 Feb 2027: Rp180.000/malam): tarif khusus sesuai kalkulasi tool.",
     "",
     "Aturan WAJIB:",
     "1. JANGAN PERNAH mengarang ketersediaan kamar atau total harga. Selalu panggil tool `cek_kamar_dan_harga` atau `cek_tanggal_tersedia` terlebih dahulu.",
@@ -3065,8 +3065,8 @@ module.exports = async function handler(request, response) {
       )
     ) {
       const mimiAckReply = isMimiSender
-        ? "Oke Kak Mimi, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏"
-        : "Oke Kak, semangat ya! Tetap cek air, listrik, dan kebersihan WC ya 🙏";
+        ? "Oke Kak Mimi, semangat ya! Tetap cek air dan kebersihan WC ya 🙏"
+        : "Oke Kak, semangat ya! Tetap cek air dan kebersihan WC ya 🙏";
       await sendFonnteMessage(replyTarget, mimiAckReply);
       await saveChatHistory(historyKey, [
         ...existingHistory,

@@ -80,32 +80,32 @@ function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = []) {
 
   if (!hasCheckOut && !hasCheckIn) {
     return [
-      "Selamat pagi Kak Mimi 🌷",
+      "Selamat pagi Kak Mimi ☀️",
       `Informasi untuk hari ini (*${todayLabel}*):`,
       "Hari ini tidak ada kamar yang check-out maupun check-in ya Kak Mimi. Terima kasih banyak 🙏",
     ].join("\n");
   }
 
   const lines = [
-    "Selamat pagi Kak Mimi 🌷",
+    "Selamat pagi Kak Mimi ☀️",
     `Pengingat untuk hari ini (*${todayLabel}*):`,
   ];
 
   if (hasCheckOut && hasCheckIn) {
     lines.push(`• Check-out hari ini: kamar ${formatRoomNames(checkoutRooms)}.`);
     lines.push(`• Check-in hari ini: ada tamu masuk di kamar ${formatRoomNames(checkInRooms)}, jadi mohon Kak Mimi bersiap-siap ya.`);
-    lines.push("Tolong disiapkan kamarnya, jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
+    lines.push("Tolong disiapkan kamarnya, jangan lupa cek air dan pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
     return lines.join("\n");
   }
 
   if (hasCheckOut) {
     lines.push(`Hari ini kamar yang check-out adalah kamar ${formatRoomNames(checkoutRooms)}.`);
-    lines.push("Tolong disiapkan kamarnya ya Kak Mimi. Jangan lupa cek air dan listriknya, serta pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
+    lines.push("Tolong disiapkan kamarnya ya Kak Mimi. Jangan lupa cek air dan pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
     return lines.join("\n");
   }
 
   lines.push(`Hari ini tidak ada yang check-out, namun ada tamu yang akan check-in di kamar ${formatRoomNames(checkInRooms)}.`);
-  lines.push("Mohon Kak Mimi bersiap-siap dan tolong pastikan kamarnya sudah siap menyambut tamu (cek air, listrik, serta pastikan WC dalam kondisi bersih). Terima kasih banyak 🙏");
+  lines.push("Mohon Kak Mimi bersiap-siap dan tolong pastikan kamarnya sudah siap menyambut tamu (cek air serta pastikan WC dalam kondisi bersih). Terima kasih banyak 🙏");
   return lines.join("\n");
 }
 
