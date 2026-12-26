@@ -2163,12 +2163,14 @@ h1 {
   cursor: pointer;
   font-size: 14px;
   font-weight: 700;
+  animation: welcomeCtaBlink 1.25s ease-in-out infinite;
   transition: transform .15s ease, box-shadow .15s ease;
 }
 
 .welcome-modal-primary:hover {
+  animation-play-state: paused;
   transform: translateY(-1px);
-  box-shadow: 0 9px 22px rgba(14, 165, 233, 0.36);
+  box-shadow: 0 9px 22px rgba(14, 165, 233, 0.42);
 }
 
 .welcome-modal-whatsapp {
@@ -2199,6 +2201,25 @@ h1 {
 @keyframes welcomePopIn {
   from { opacity: 0; transform: translateY(14px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes welcomeCtaBlink {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 7px 18px rgba(14, 165, 233, 0.3), 0 0 0 0 rgba(56, 189, 248, 0.65);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.02);
+    box-shadow: 0 10px 26px rgba(14, 165, 233, 0.48), 0 0 0 7px rgba(56, 189, 248, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-modal-primary {
+    animation: none;
+  }
 }
 
 @media (max-width: 600px) {
