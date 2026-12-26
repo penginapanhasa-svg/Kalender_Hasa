@@ -12,12 +12,13 @@
  * 5. Salin Web app URL dan masukkan ke Vercel sebagai GSHEET_WEBHOOK_URL.
  */
 
-const BOT_SECRET = "GANTI_DENGAN_SECRET_ACAK_KAMU";
+const BOT_SECRET = "Ayu2751994!";
 const BOOKING_SHEET_NAME = "Booking";
 const TAMU_SHEET_NAME = "Tamu";
 const PENDING_SHEET_NAME = "Pending_Booking";
 const INFO_SHEET_NAME = "Info_Bot";
 const MUTASI_SHEET_NAME = "Mutasi_BRI";
+const EXPENSE_SHEET_NAME = "Pengeluaran";
 const BRI_ACCOUNT_SUFFIX = "0509";
 const TRUSTED_BRIMO_FORWARDER = "ariefyuandi6693@gmail.com";
 const ROOM_NAMES = ["Almaheera", "Deenaya"];
@@ -848,6 +849,205 @@ function verifyAndLockBrimo(spreadsheet, payload) {
   }
 }
 
+function getOrCreateExpenseSheet(spreadsheet) {
+  let sheet = findSheetCaseInsensitive(spreadsheet, EXPENSE_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(EXPENSE_SHEET_NAME);
+    const headers = [
+      "ID",
+      "Tanggal",
+      "Kategori",
+      "Keterangan",
+      "Nominal",
+      "Kamar",
+      "Waktu_Catat",
+    ];
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function recordExpenseInSheet(spreadsheet, payload) {
+  const nominal = Number(String(payload.nominal || "").replace(/[^\d.-]/g, ""));
+  if (!nominal || isNaN(nominal) || nominal <= 0) {
+    return { ok: false, error: "Nominal pengeluaran harus berupa angka lebih dari 0." };
+  }
+  const keterangan = String(payload.keterangan || "").trim();
+  if (!keterangan) {
+    return { ok: false, error: "Keterangan pengeluaran wajib diisi." };
+  }
+
+  const todayIso = Utilities.formatDate(new Date(), "Asia/Pontianak", "yyyy-MM-dd");
+  const tanggalIso = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.tanggal || "").trim())
+    ? String(payload.tanggal).trim()
+    : todayIso;
+  const tanggalDate = parseIsoDateToLocalDate(tanggalIso) || new Date();
+  const kategori = String(payload.kategori || "Operasional").trim();
+  const kamar = String(payload.kamar || "Umum").trim();
+  const waktuCatat = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
+
+  const sheet = getOrCreateExpenseSheet(spreadsheet);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+
+  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
+  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
+  const catCol = findColumnByAliases(headers, ["kategori", "jenis", "pos", "category"]);
+  const descCol = findColumnByAliases(headers, ["keterangan", "uraian", "deskripsi", "item", "pengeluaran", "catatan", "notes"]);
+  const amountCol = findColumnByAliases(headers, ["nominal", "jumlah", "biaya", "harga", "total", "nilai", "amount", "nominal_idr"]);
+  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_catat", "waktu_masuk", "timestamp", "created_at"]);
+
+  const targetRow = findLastPopulatedRow(sheet, [idCol, dateCol, descCol, amountCol]) + 1;
+  let generatedId = "";
+  if (idCol !== -1) {
+    generatedId = String(generateNextBookingId(sheet, idCol, 0));
+    sheet.getRange(targetRow, idCol + 1).setValue(generatedId);
+  }
+  if (dateCol !== -1) {
+    const dateCell = sheet.getRange(targetRow, dateCol + 1);
+    dateCell.setValue(tanggalDate);
+    dateCell.setNumberFormat("dd/mm/yyyy");
+  }
+  if (catCol !== -1) sheet.getRange(targetRow, catCol + 1).setValue(kategori);
+  if (descCol !== -1) sheet.getRange(targetRow, descCol + 1).setValue(keterangan);
+  if (amountCol !== -1) {
+    const amountCell = sheet.getRange(targetRow, amountCol + 1);
+    amountCell.setValue(Math.round(nominal));
+    amountCell.setNumberFormat("#,##0");
+  }
+  if (roomCol !== -1) sheet.getRange(targetRow, roomCol + 1).setValue(kamar);
+  if (timeCol !== -1) sheet.getRange(targetRow, timeCol + 1).setValue(waktuCatat);
+
+  return {
+    ok: true,
+    sheet: sheet.getName(),
+    row: targetRow,
+    id: generatedId,
+    tanggal: tanggalIso,
+    kategori,
+    keterangan,
+    nominal: Math.round(nominal),
+    kamar,
+  };
+}
+
+function readExpenses(spreadsheet, monthFilter) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, EXPENSE_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { items: [], total_idr: 0, count: 0, month: monthFilter || "" };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
+  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
+  const catCol = findColumnByAliases(headers, ["kategori", "jenis", "pos", "category"]);
+  const descCol = findColumnByAliases(headers, ["keterangan", "uraian", "deskripsi", "item", "pengeluaran", "catatan", "notes"]);
+  const amountCol = findColumnByAliases(headers, ["nominal", "jumlah", "biaya", "harga", "total", "nilai", "amount", "nominal_idr"]);
+  const roomCol = findColumnByAliases(headers, ["kamar", "unit", "room"]);
+
+  const cleanMonth = /^\d{4}-\d{2}$/.test(String(monthFilter || "").trim())
+    ? String(monthFilter).trim()
+    : "";
+
+  const items = [];
+  let totalIdr = 0;
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const tanggal = dateCol === -1 ? "" : formatCellDate(row[dateCol]);
+    const keterangan = descCol === -1 ? "" : String(row[descCol] || "").trim();
+    const rawAmount = amountCol === -1 ? 0 : row[amountCol];
+    const nominal = typeof rawAmount === "number"
+      ? Math.round(rawAmount)
+      : Number(String(rawAmount || "0").replace(/[^\d.-]/g, "")) || 0;
+    if (!keterangan && nominal <= 0) continue;
+    if (cleanMonth && tanggal.indexOf(cleanMonth) !== 0) continue;
+
+    totalIdr += nominal;
+    items.push({
+      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      tanggal,
+      kategori: catCol === -1 ? "" : String(row[catCol] || "").trim(),
+      keterangan,
+      nominal,
+      kamar: roomCol === -1 ? "" : String(row[roomCol] || "").trim(),
+    });
+  }
+
+  return {
+    month: cleanMonth,
+    count: items.length,
+    total_idr: totalIdr,
+    items: items.reverse().slice(0, 50),
+  };
+}
+
+function deleteExpenseFromSheet(spreadsheet, payload) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, EXPENSE_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { ok: false, error: "Tab Pengeluaran masih kosong atau belum ditemukan." };
+  }
+
+  const targetId = String(payload.id || "").trim().toLowerCase();
+  const targetDate = String(payload.tanggal || "").trim();
+  const targetDesc = String(payload.keterangan || "").trim().toLowerCase();
+  if (!targetId && !targetDate && !targetDesc) {
+    return { ok: false, error: "Sebutkan ID, tanggal, atau keterangan pengeluaran yang ingin dihapus." };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_pengeluaran", "expense_id"]);
+  const dateCol = findColumnByAliases(headers, ["tanggal", "tgl", "date", "tanggal_pengeluaran"]);
+  const descCol = findColumnByAliases(headers, ["keterangan", "uraian", "deskripsi", "item", "pengeluaran", "catatan", "notes"]);
+  const amountCol = findColumnByAliases(headers, ["nominal", "jumlah", "biaya", "harga", "total", "nilai", "amount", "nominal_idr"]);
+
+  const matches = [];
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const rowId = idCol === -1 ? "" : String(row[idCol] || "").trim();
+    const rowDate = dateCol === -1 ? "" : formatCellDate(row[dateCol]);
+    const rowDesc = descCol === -1 ? "" : String(row[descCol] || "").trim();
+    const rawAmount = amountCol === -1 ? 0 : row[amountCol];
+    const rowAmount = typeof rawAmount === "number"
+      ? Math.round(rawAmount)
+      : Number(String(rawAmount || "0").replace(/[^\d.-]/g, "")) || 0;
+
+    if (targetId && rowId.toLowerCase() !== targetId) continue;
+    if (targetDate && rowDate !== targetDate) continue;
+    if (targetDesc && rowDesc.toLowerCase().indexOf(targetDesc) === -1) continue;
+
+    matches.push({
+      rowNumber: i + 1,
+      id: rowId,
+      tanggal: rowDate,
+      keterangan: rowDesc,
+      nominal: rowAmount,
+    });
+  }
+
+  if (matches.length === 0) {
+    return { ok: false, error: "Tidak ditemukan data pengeluaran yang cocok." };
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      need_confirmation: true,
+      error: "Ditemukan " + matches.length + " data pengeluaran yang cocok. Mohon sebutkan ID atau keterangan yang lebih spesifik.",
+      matches,
+    };
+  }
+
+  sheet.deleteRow(matches[0].rowNumber);
+  return {
+    ok: true,
+    deleted: matches[0],
+  };
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -867,6 +1067,9 @@ function doGet(e) {
     }
     if (e && e.parameter && e.parameter.include_brimo === "1") {
       responsePayload.brimo_mutations = readRecentIncomingBrimoMutations(spreadsheet, 3);
+    }
+    if (e && e.parameter && e.parameter.include_expenses === "1") {
+      responsePayload.expenses = readExpenses(spreadsheet, e.parameter.month || "");
     }
     if (e && e.parameter && e.parameter.debug === "1") {
       const bookingSheet = spreadsheet.getSheetByName(BOOKING_SHEET_NAME);
@@ -919,6 +1122,24 @@ function doPost(e) {
     try {
       const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
       return jsonResponse(deleteBookingsFromSheet(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "create_expense") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(recordExpenseInSheet(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "delete_expense") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(deleteExpenseFromSheet(spreadsheet, payload));
     } catch (error) {
       return jsonResponse({ ok: false, error: String(error) });
     }

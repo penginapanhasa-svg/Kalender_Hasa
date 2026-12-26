@@ -13,6 +13,9 @@ const {
   fetchPendingBookingsFromSheet,
   verifyBrimoPaymentAndLock,
   fetchRecentBrimoMutations,
+  recordExpenseToSheet,
+  fetchExpensesFromSheet,
+  deleteExpenseInSheet,
 } = require("../lib/hasa_bot");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -294,6 +297,70 @@ const ADMIN_TOOL_DECLARATIONS = [
         },
       },
       required: ["tujuan_tipe", "pesan_rapi"],
+    },
+  },
+  {
+    name: "catat_pengeluaran",
+    description: "KHUSUS ADMIN (Bang Arief): Mencatat pengeluaran operasional/perbaikan Penginapan Hasa langsung ke tab Pengeluaran di Google Sheets (tab dibuat otomatis jika belum ada).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        keterangan: {
+          type: "STRING",
+          description: "Rincian pengeluaran yang jelas (misal 'Perbaikan AC berupa pergantian transistor').",
+        },
+        nominal: {
+          type: "INTEGER",
+          description: "Nominal pengeluaran dalam rupiah bulat tanpa titik atau Rp (misal 420000).",
+        },
+        kategori: {
+          type: "STRING",
+          description: "Opsional: kategori singkat yang sesuai (misal 'Perbaikan AC', 'Listrik & Air', 'Perlengkapan Kamar', 'Kebersihan', 'Operasional', 'Lainnya').",
+        },
+        tanggal: {
+          type: "STRING",
+          description: "Opsional: tanggal pengeluaran format YYYY-MM-DD (kosongkan untuk hari ini WIB).",
+        },
+        kamar: {
+          type: "STRING",
+          description: "Opsional: 'Almaheera', 'Deenaya', atau 'Umum' (default 'Umum').",
+        },
+      },
+      required: ["keterangan", "nominal"],
+    },
+  },
+  {
+    name: "lihat_pengeluaran",
+    description: "KHUSUS ADMIN (Bang Arief): Melihat daftar dan total pengeluaran dari tab Pengeluaran di Google Sheets pada bulan tertentu (default bulan ini).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        bulan: {
+          type: "STRING",
+          description: "Opsional: bulan dalam format YYYY-MM (misal 2026-12). Kosongkan untuk bulan ini.",
+        },
+      },
+    },
+  },
+  {
+    name: "hapus_pengeluaran",
+    description: "KHUSUS ADMIN (Bang Arief): Menghapus catatan pengeluaran yang salah di tab Pengeluaran Google Sheets.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        id: {
+          type: "STRING",
+          description: "Opsional: ID pengeluaran yang akan dihapus.",
+        },
+        tanggal: {
+          type: "STRING",
+          description: "Opsional: tanggal pengeluaran format YYYY-MM-DD.",
+        },
+        keterangan: {
+          type: "STRING",
+          description: "Opsional: kata kunci keterangan pengeluaran yang akan dihapus.",
+        },
+      },
     },
   },
 ];
@@ -853,7 +920,6 @@ function buildGuestRoomReadyMessage({ todayKey, guestName, roomCount, mimiWaTarg
   const todayLabel = formatBookingDate(todayKey);
   const greetingName = guestName ? `Kak *${guestName}*` : "Kak";
   const mimiLocal = formatLocalIndonesianPhone(mimiWaTarget) || "085754898215";
-  const mimiLink = mimiWaTarget ? `https://wa.me/${mimiWaTarget}` : "https://wa.me/6285754898215";
   const readyPhrase = roomCount > 1
     ? "*kedua kamar Anda sudah siap ditempati* ✅"
     : "*kamar Anda sudah siap ditempati* ✅";
@@ -864,7 +930,7 @@ function buildGuestRoomReadyMessage({ todayKey, guestName, roomCount, mimiWaTarg
     "",
     `Lokasi / Rute Penginapan Hasa: ${ROUTE_URL}`,
     "",
-    `Silakan hubungi *Kak Mimi* di *${mimiLocal}* (${mimiLink}) untuk informasi lebih lanjut ya. Terima kasih 🙏`,
+    `Silakan hubungi *Kak Mimi* di *${mimiLocal}* untuk informasi lebih lanjut ya. Terima kasih 🙏`,
   ].join("\n");
 }
 
@@ -1348,6 +1414,7 @@ function buildSystemInstruction(
       "- Jika Bang Arief menanyakan daftar pesanan menunggu konfirmasi, panggil tool `lihat_pending_booking`.",
       "- Jika Bang Arief menanyakan mutasi BRImo / transfer masuk terbaru di Gmail, panggil tool `cek_mutasi_brimo`.",
       "- Jika Bang Arief menanyakan rekap kebersihan / penagihan Kak Mimi bulan ini atau bulan tertentu, panggil tool `lihat_rekap_kak_mimi`.",
+      "- Jika Bang Arief meminta mencatat pengeluaran (misal: 'catat pengeluaran perbaikan AC hari ini pergantian transistor 420.000', 'beli token listrik 100rb', dll.), segera panggil tool `catat_pengeluaran` (ubah nominal menjadi angka rupiah bulat seperti `420000`, tentukan kategori yang pas, default tanggal hari ini WIB). Jika Bang Arief menanyakan total/rekap pengeluaran bulan ini atau bulan tertentu, panggil `lihat_pengeluaran`. Jika diminta menghapus pengeluaran yang salah, panggil `hapus_pengeluaran`.",
       "- Jika Bang Arief meminta Haifa menginfokan/mengirim pesan custom ke *Kak Mimi* atau ke *tamu* (misal: 'infokan ke kak mimi...', 'kabari tamu...', 'bilang ke tamu Budi...'): WAJIB perbaiki, perhalus, dan sesuaikan bahasa pesan Bang Arief terlebih dahulu agar sopan, jelas, netral (tanpa salam keagamaan), dan format bintang tunggal (*tebal*). Untuk Kak Mimi: sapa langsung 'Halo Kak Mimi 🌷' TANPA perkenalan robot asisten dan boleh sebut nama kamar Almaheera/Deenaya. Untuk tamu: sapa sopan sebagai Haifa dan JANGAN pernah sebut nama internal kamar Almaheera/Deenaya. Lalu panggil tool `kirim_pesan_custom`. Setelah terkirim, laporkan ke Bang Arief siapa penerimanya dan tampilkan persis isi pesan yang sudah Haifa kirim.",
       "- Bang Arief bisa berganti antara *Mode Admin* dan *Mode Tamu* kapan saja dengan mengetik `mode tamu` atau `mode admin`.",
       "- Setelah berhasil mengunci kamar, laporkan nama kamar (`Almaheera`/`Deenaya`), tanggal lengkap check-in & check-out, nama tamu, serta status pengiriman WA konfirmasi ke tamu (`guest_notified`) ke Bang Arief.",
@@ -1427,7 +1494,7 @@ function buildSystemInstruction(
     "10. Jika kamu bingung, tidak yakin, informasi tidak ada di sistem/tab `Info_Bot`, atau tamu menanyakan hal khusus (negosiasi harga, keluhan, permintaan khusus, dll.), JANGAN mengarang jawaban — langsung arahkan tamu dengan ramah untuk menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758) agar segera dibantu.",
     "11. Jika tamu tampak bingung berinteraksi dengan robot atau langsung mengatakan ingin booking tanpa panjang lebar, persilakan dengan hangat untuk langsung menghubungi *Bang Arief* di nomor *085787387758* (https://wa.me/6285787387758).",
     "12. Jika tamu mengirim bukti bayar (gambar/file) atau mengabarkan sudah transfer/bayar: (a) Jika gambar terbaca, periksa nominal transfer, bank/nama penerima, tanggal/jam, dan nomor referensi; (b) SELALU panggil tool `laporkan_bukti_bayar` (sertakan check_in, check_out, jumlah_kamar, dan nama_tamu jika sudah diketahui dari chat!) agar sistem otomatis mengecek email resmi `BankBRI@bri.co.id` di Gmail Bang Arief; (c) Jika hasil tool `verified_via_brimo_gmail: true` dan `locked: true`, barulah nyatakan dengan sopan bahwa pembayaran sudah terverifikasi dan *kamarnya sudah aman* ✅ (jangan sebut nama kamar internal Almaheera/Deenaya), lalu sertakan HANYA link Rute Navigasi (`https://www.google.com/maps/dir/?api=1&destination=0.898158,108.963624&travelmode=driving`) saja — link Lokasi tidak perlu disertakan; (d) Jika hasil tool `locked: false` (belum ada mutasi cocok di Gmail atau masih perlu dicek manual), JANGAN katakan kamar sudah aman/terkunci — sampaikan dengan sopan bahwa bukti bayar sudah diterima dan diteruskan ke Bang Arief (`085787387758`) untuk dicek manual.",
-    "13. Jika tamu hanya membalas singkat seperti 'oke min', 'baik min', 'siap', 'terima kasih', atau sejenisnya (dan BUKAN sedang menjawab konfirmasi booking/tanggal), cukup balas ramah & singkat: *Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami Kak Mimi di 085754898215 (https://wa.me/6285754898215) ya.*",
+    "13. Jika tamu hanya membalas singkat seperti 'oke min', 'baik min', 'siap', 'terima kasih', atau sejenisnya (dan BUKAN sedang menjawab konfirmasi booking/tanggal), cukup balas ramah & singkat: *Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami Kak Mimi di 085754898215 ya.* (PENTING: saat menyebut nomor Kak Mimi ke tamu, cukup tulis nomornya saja — JANGAN tambahkan tautan wa.me/...).",
     extraLines,
     staffScheduleQuickLines,
     firstTurnLines,
@@ -2041,6 +2108,50 @@ async function executeToolCall(call, context) {
       failed,
       message_sent: polishedMessage,
     };
+  }
+
+  if (call.name === "catat_pengeluaran") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat mencatat pengeluaran." };
+    }
+    const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(args.tanggal || "").trim())
+      ? String(args.tanggal).trim()
+      : getSingkawangTodayKey();
+    const rawRoom = String(args.kamar || "").trim().toLowerCase();
+    const kamar = ROOM_NAMES.find((room) => (
+      room.toLowerCase() === rawRoom
+      || ((rawRoom === "a" || rawRoom === "alma") && room === "Almaheera")
+      || ((rawRoom === "d" || rawRoom === "dena") && room === "Deenaya")
+    )) || (String(args.kamar || "").trim() || "Umum");
+
+    return recordExpenseToSheet({
+      tanggal,
+      kategori: String(args.kategori || "Operasional").trim(),
+      keterangan: String(args.keterangan || "").trim(),
+      nominal: Number(args.nominal || 0),
+      kamar,
+    });
+  }
+
+  if (call.name === "lihat_pengeluaran") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat melihat data pengeluaran." };
+    }
+    const month = /^\d{4}-\d{2}$/.test(String(args.bulan || "").trim())
+      ? String(args.bulan).trim()
+      : getSingkawangTodayKey().slice(0, 7);
+    return fetchExpensesFromSheet(month);
+  }
+
+  if (call.name === "hapus_pengeluaran") {
+    if (!context.isAdmin) {
+      return { ok: false, error: "Akses ditolak: hanya Bang Arief dalam Mode Admin yang dapat menghapus data pengeluaran." };
+    }
+    return deleteExpenseInSheet({
+      id: String(args.id || "").trim(),
+      tanggal: String(args.tanggal || "").trim(),
+      keterangan: String(args.keterangan || "").trim(),
+    });
   }
 
   return { ok: false, error: `Tool tidak dikenal: ${call.name}` };
@@ -2849,7 +2960,7 @@ module.exports = async function handler(request, response) {
     ) {
       const mimiWaTarget = formatIndonesianWaTarget(mimiPhone || DEFAULT_MIMI_PHONE);
       const mimiLocal = formatLocalIndonesianPhone(mimiWaTarget) || "085754898215";
-      const guestAckReply = `Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami *Kak Mimi* di *${mimiLocal}* (https://wa.me/${mimiWaTarget}) ya.`;
+      const guestAckReply = `Baik Kak, terima kasih kembali 🙏 Kalau ada apa-apa, silakan infokan ke staf kami *Kak Mimi* di *${mimiLocal}* ya.`;
       await sendFonnteMessage(replyTarget, guestAckReply);
       await saveChatHistory(historyKey, [
         ...existingHistory,

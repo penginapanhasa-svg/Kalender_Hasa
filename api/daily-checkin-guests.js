@@ -89,7 +89,6 @@ function buildGuestCheckInMessage({ todayKey, guestName, roomCount, mimiWaTarget
   const todayLabel = formatBookingDate(todayKey);
   const greetingName = guestName ? `Kak *${guestName}*` : "Kak";
   const mimiLocal = formatLocalIndonesianPhone(mimiWaTarget) || "085754898215";
-  const mimiLink = mimiWaTarget ? `https://wa.me/${mimiWaTarget}` : "https://wa.me/6285754898215";
   const roomNote = roomCount > 1 ? ` (${roomCount} kamar)` : "";
 
   return [
@@ -98,7 +97,7 @@ function buildGuestCheckInMessage({ todayKey, guestName, roomCount, mimiWaTarget
     "",
     `Lokasi / Rute Penginapan Hasa: ${ROUTE_URL}`,
     "",
-    `Setibanya di lokasi atau jika membutuhkan bantuan, silakan hubungi *Kak Mimi* di *${mimiLocal}* (${mimiLink}) ya.`,
+    `Setibanya di lokasi atau jika membutuhkan bantuan, silakan hubungi *Kak Mimi* di *${mimiLocal}* ya.`,
     "Selamat datang di Penginapan Hasa, terima kasih 🙏",
   ].join("\n");
 }
