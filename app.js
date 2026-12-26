@@ -20,6 +20,7 @@ const elements = {
   bookingCheckOutPreview: document.querySelector("#booking-check-out-preview"),
   bookingRoomCount: document.querySelector("#booking-room-count"),
   bookingRoomField: document.querySelector("#booking-room-field"),
+  roomGuideTooltip: document.querySelector("#room-guide-tooltip"),
   bookingStatus: document.querySelector("#booking-status"),
   bookingDetails: document.querySelector("#booking-details"),
   bookingRateSummary: document.querySelector("#booking-rate-summary"),
@@ -49,6 +50,8 @@ let selectedDateKey = "";
 let visibleMonth = new Date();
 let hasCalendarData = false;
 let calendarSelectionStage = "checkin";
+let roomGuideActive = false;
+let roomGuideFocusTimer = null;
 const AUTO_REFRESH_INTERVAL_MS = 30000;
 const DAY_MS = 86400000;
 const WHATSAPP_NUMBER = "628980398712";
@@ -215,6 +218,34 @@ function updateRoomAttention(active) {
   }
 }
 
+function setRoomGuideTooltip(visible) {
+  if (!elements.roomGuideTooltip) return;
+  elements.roomGuideTooltip.hidden = !visible;
+}
+
+function guideUserToRoomCount({ scroll = true } = {}) {
+  roomGuideActive = true;
+  setRoomGuideTooltip(true);
+  if (!scroll || !elements.bookingRoomField) return;
+
+  if (roomGuideFocusTimer) window.clearTimeout(roomGuideFocusTimer);
+  elements.bookingRoomField.scrollIntoView({ behavior: "smooth", block: "center" });
+  roomGuideFocusTimer = window.setTimeout(() => {
+    if (elements.bookingRoomCount && typeof elements.bookingRoomCount.focus === "function") {
+      try {
+        elements.bookingRoomCount.focus({ preventScroll: true });
+      } catch {
+        elements.bookingRoomCount.focus();
+      }
+    }
+  }, 360);
+}
+
+function dismissRoomGuide() {
+  roomGuideActive = false;
+  setRoomGuideTooltip(false);
+}
+
 function renderBookingQuote() {
   updateBookingDatePreviews();
   updateCalendarHelpText();
@@ -229,6 +260,7 @@ function renderBookingQuote() {
     elements.calendarResetDates.hidden = !checkInValue && !checkOutValue;
   }
   if (!checkInValue || !checkOutValue) {
+    dismissRoomGuide();
     mascotBookingMessage = "";
     setMascotMood("happy");
     elements.bookingStatus.textContent = "Ketuk tanggal di kalender atau masukkan tanggal untuk melihat harga dan ketersediaan.";
@@ -238,6 +270,7 @@ function renderBookingQuote() {
   const checkInTimestamp = parseDateKey(checkInValue);
   const checkOutTimestamp = parseDateKey(checkOutValue);
   if (checkInTimestamp === null || checkOutTimestamp === null || checkOutTimestamp <= checkInTimestamp) {
+    dismissRoomGuide();
     setMascotMood("happy");
     elements.bookingStatus.textContent = "Tanggal check-out harus setelah tanggal check-in.";
     elements.bookingStatus.classList.add("unavailable");
@@ -246,6 +279,7 @@ function renderBookingQuote() {
 
   const nights = (checkOutTimestamp - checkInTimestamp) / DAY_MS;
   updateRoomAttention(true);
+  setRoomGuideTooltip(roomGuideActive);
   const roomCount = Number(elements.bookingRoomCount.value);
   if (!Number.isInteger(roomCount) || roomCount < 1 || roomCount > 2) {
     elements.bookingStatus.textContent = "Jumlah kamar tidak valid.";
@@ -328,6 +362,7 @@ function renderBookingQuote() {
     return;
   }
   if (availability === "unavailable") {
+    dismissRoomGuide();
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
     mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Coba cek tanggal lain yang bertanda Tersedia di kalender ya!";
@@ -337,8 +372,14 @@ function renderBookingQuote() {
 
   elements.bookingStatus.textContent = "Kamar tersedia untuk tanggal ini.";
   elements.bookingStatus.classList.add("available");
-  mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), total ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
-  notifyMascot(mascotBookingMessage, { open: !mascotDismissed, excited: true, mood: "happy" });
+  if (roomGuideActive) {
+    mascotBookingMessage = `Tanggal masuk & keluar sudah pas (${nights} malam)! Sekarang pilih jumlah kamar di kotak yang Haifa tunjuk ya~`;
+  } else if (calendarSelectionStage === "checkout") {
+    mascotBookingMessage = `Check-in dipilih! Ketuk tanggal check-out di kalender, atau langsung pilih jumlah kamar di bawah untuk 1 malam (${formatCurrency(total)}) ya~`;
+  } else {
+    mascotBookingMessage = `Kamar tersedia untuk ${roomCount} kamar (${nights} malam), total ${formatCurrency(total)}! Langsung klik tombol Konfirmasi via WhatsApp ya~`;
+  }
+  notifyMascot(mascotBookingMessage, { open: roomGuideActive || !mascotDismissed, excited: true, mood: "happy" });
   const message = [
     "Halo Penginapan Hasa, saya ingin memesan kamar.",
     `Check-in: ${formatBookingDate(checkInValue)}`,
@@ -468,18 +509,28 @@ function renderCalendar() {
       if (!record) return;
 
       const currentCheckIn = elements.bookingCheckIn.value;
+      let completedDateRange = false;
       if (calendarSelectionStage === "checkout" && currentCheckIn && clickedDate > currentCheckIn) {
         elements.bookingCheckOut.value = clickedDate;
         calendarSelectionStage = "checkin";
+        completedDateRange = true;
       } else {
         elements.bookingCheckIn.value = clickedDate;
         elements.bookingCheckOut.value = addDaysToDateKey(clickedDate, 1);
         calendarSelectionStage = "checkout";
+        roomGuideActive = false;
+        setRoomGuideTooltip(false);
         updateCheckoutMinimum();
       }
 
+      if (completedDateRange) {
+        roomGuideActive = true;
+      }
       selectRecord(record);
       renderBookingQuote();
+      if (completedDateRange && roomGuideActive) {
+        guideUserToRoomCount({ scroll: true });
+      }
     });
   });
 }
@@ -673,27 +724,51 @@ elements.bookingCheckIn.min = dateKey(new Date());
 updateCheckoutMinimum();
 function handleCheckInUpdate() {
   calendarSelectionStage = "checkout";
+  dismissRoomGuide();
   updateCheckoutMinimum();
   renderBookingQuote();
   renderCalendar();
 }
 function handleCheckOutUpdate() {
   calendarSelectionStage = "checkin";
+  const hasBothDates = Boolean(
+    elements.bookingCheckIn.value
+    && elements.bookingCheckOut.value
+    && elements.bookingCheckOut.value > elements.bookingCheckIn.value,
+  );
+  roomGuideActive = hasBothDates;
   renderBookingQuote();
   renderCalendar();
+  if (hasBothDates && roomGuideActive) {
+    guideUserToRoomCount({ scroll: true });
+  }
+}
+function handleRoomCountUpdate() {
+  dismissRoomGuide();
+  renderBookingQuote();
 }
 elements.bookingCheckIn.addEventListener("input", handleCheckInUpdate);
 elements.bookingCheckIn.addEventListener("change", handleCheckInUpdate);
 elements.bookingCheckOut.addEventListener("input", handleCheckOutUpdate);
 elements.bookingCheckOut.addEventListener("change", handleCheckOutUpdate);
-elements.bookingRoomCount.addEventListener("input", renderBookingQuote);
-elements.bookingRoomCount.addEventListener("change", renderBookingQuote);
-elements.bookingWhatsApp.addEventListener("click", renderBookingQuote);
+elements.bookingRoomCount.addEventListener("input", handleRoomCountUpdate);
+elements.bookingRoomCount.addEventListener("change", handleRoomCountUpdate);
+if (elements.roomGuideTooltip) {
+  elements.roomGuideTooltip.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (elements.bookingRoomCount) elements.bookingRoomCount.focus();
+  });
+}
+elements.bookingWhatsApp.addEventListener("click", () => {
+  dismissRoomGuide();
+  renderBookingQuote();
+});
 if (elements.calendarResetDates) {
   elements.calendarResetDates.addEventListener("click", () => {
     elements.bookingCheckIn.value = "";
     elements.bookingCheckOut.value = "";
     calendarSelectionStage = "checkin";
+    dismissRoomGuide();
     updateCheckoutMinimum();
     renderBookingQuote();
     renderCalendar();

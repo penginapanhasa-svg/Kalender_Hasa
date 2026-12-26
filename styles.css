@@ -441,6 +441,7 @@ h1 {
 }
 
 .booking-field {
+  position: relative;
   display: grid;
   min-width: 0;
   gap: 7px;
@@ -921,6 +922,85 @@ h1 {
   box-shadow: 0 0 0 3px rgba(38, 159, 97, 0.18);
 }
 
+.room-guide-tooltip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid #0284c7;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0369a1 0%, #0ea5e9 100%);
+  box-shadow: 0 10px 24px rgba(14, 165, 233, 0.34);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.38;
+  cursor: pointer;
+  animation: roomTooltipBob 1.35s ease-in-out infinite;
+}
+
+.room-guide-tooltip[hidden] {
+  display: none;
+}
+
+.room-guide-tooltip::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: 26px;
+  width: 12px;
+  height: 12px;
+  border-right: 1px solid #0284c7;
+  border-bottom: 1px solid #0284c7;
+  background: #088ccf;
+  transform: rotate(45deg);
+}
+
+.room-guide-avatar {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.room-guide-text {
+  min-width: 0;
+}
+
+.room-guide-text strong {
+  color: #e0f2fe;
+  font-weight: 800;
+}
+
+.room-guide-text em {
+  font-style: normal;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@keyframes roomTooltipBob {
+  0%, 100% {
+    transform: translateY(0);
+    box-shadow: 0 10px 24px rgba(14, 165, 233, 0.32), 0 0 0 0 rgba(56, 189, 248, 0.6);
+  }
+  50% {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 28px rgba(14, 165, 233, 0.44), 0 0 0 6px rgba(56, 189, 248, 0);
+  }
+}
+
 @keyframes roomPromptBlink {
   0%, 100% {
     opacity: 1;
@@ -933,7 +1013,8 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-room-attention .booking-room-label {
+  .is-room-attention .booking-room-label,
+  .room-guide-tooltip {
     animation: none;
   }
 }
@@ -1642,6 +1723,7 @@ h1 {
 
   .booking-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
   .booking-field:last-child { grid-column: 1 / -1; }
+  .room-guide-tooltip { position: relative; right: auto; bottom: auto; left: auto; margin-bottom: 4px; }
   .booking-field { font-size: 12.5px; }
   .booking-field input, .booking-field select { height: 46px; padding: 0 11px; font-size: 14px; }
   .booking-result { padding: 15px 14px; }

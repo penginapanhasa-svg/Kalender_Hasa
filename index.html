@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=47" />
+    <link rel="stylesheet" href="./styles.css?v=48" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=49" defer></script>
+    <script src="./app.js?v=50" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -198,6 +198,12 @@
                     <small class="booking-date-preview" id="booking-check-out-preview">Pilih tanggal check-out</small>
                   </label>
                   <label class="booking-field" id="booking-room-field" for="booking-room-count">
+                    <span class="room-guide-tooltip" id="room-guide-tooltip" role="status" aria-live="polite" hidden>
+                      <span class="room-guide-avatar" aria-hidden="true">H</span>
+                      <span class="room-guide-text">
+                        <strong>Haifa:</strong> Tanggal sudah dipilih! Isi <em>jumlah kamar</em> di sini ya 👇
+                      </span>
+                    </span>
                     <span class="booking-room-label">Jumlah kamar</span>
                     <select id="booking-room-count">
                       <option value="1">1 kamar</option>
