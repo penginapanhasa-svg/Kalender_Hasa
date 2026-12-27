@@ -1800,6 +1800,7 @@ h1 {
 }
 
 .gallery-copy-wa-button:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
+.gallery-copy-wa-button:disabled { cursor: wait; opacity: .7; }
 .gallery-copy-wa-button svg { width: 15px; height: 15px; flex: 0 0 auto; }
 
 .gallery-copy-status {

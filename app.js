@@ -973,45 +973,71 @@ async function copyTextToClipboard(text) {
   if (!ok) throw new Error("Clipboard tidak tersedia.");
 }
 
-let copyGalleryResetTimer = null;
-async function copyGalleryLinkForWhatsApp() {
+async function shareGalleryPhotos() {
   const isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
   const basePath = `${window.location.origin}${window.location.pathname}`;
   const galleryDirectUrl = isHttp
     ? `${basePath.replace(/\/index\.html$/i, "/")}#galeri`
     : "https://kalenderhasa.vercel.app/#galeri";
 
-  const waShareText = [
-    "Foto kamar & fasilitas Penginapan Hasa Singkawang (kamar AC, parkir luas, kamar mandi dalam bersih, dekat Singkawang Grand Mall) bisa langsung dilihat di sini ya:",
-    galleryDirectUrl,
-  ].join("\n");
+  const shareText = "Foto kamar & fasilitas Penginapan Hasa Singkawang (kamar AC, parkir luas, kamar mandi dalam bersih, dekat Singkawang Grand Mall) bisa langsung dilihat di sini ya:";
+  const waShareText = `${shareText}\n${galleryDirectUrl}`;
+  const shareData = {
+    title: "Foto Kamar & Fasilitas Penginapan Hasa",
+    text: shareText,
+    url: galleryDirectUrl,
+  };
 
-  const labelEl = elements.copyGalleryWaButton
-    ? elements.copyGalleryWaButton.querySelector("span")
-    : null;
+  if (elements.copyGalleryWaButton) {
+    elements.copyGalleryWaButton.disabled = true;
+  }
 
   try {
-    await copyTextToClipboard(waShareText);
-    if (labelEl) labelEl.textContent = "Tersalin ✓";
+    if (typeof navigator.share === "function") {
+      await navigator.share(shareData);
+      if (elements.copyGalleryWaStatus) {
+        elements.copyGalleryWaStatus.textContent = "Foto kamar & fasilitas berhasil dibagikan.";
+      }
+    } else {
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(waShareText)}`;
+      const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
+      if (opened) {
+        if (elements.copyGalleryWaStatus) {
+          elements.copyGalleryWaStatus.textContent = "WhatsApp dibuka — silakan pilih kontak tujuan untuk membagikan foto kamar.";
+        }
+      } else {
+        await copyTextToClipboard(waShareText);
+        if (elements.copyGalleryWaStatus) {
+          elements.copyGalleryWaStatus.textContent = "Tautan foto kamar & fasilitas berhasil disalin.";
+        }
+      }
+    }
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      if (elements.copyGalleryWaStatus) {
+        elements.copyGalleryWaStatus.textContent = "Berbagi foto dibatalkan.";
+      }
+    } else {
+      console.error("Gagal membagikan foto galeri:", error);
+      const opened = window.open(`https://wa.me/?text=${encodeURIComponent(waShareText)}`, "_blank", "noopener,noreferrer");
+      if (elements.copyGalleryWaStatus) {
+        elements.copyGalleryWaStatus.textContent = opened
+          ? "WhatsApp dibuka — silakan pilih kontak tujuan untuk membagikan foto kamar."
+          : `Gagal membagikan otomatis. Tautan foto: ${galleryDirectUrl}`;
+      }
+    }
+  } finally {
     if (elements.copyGalleryWaStatus) {
-      elements.copyGalleryWaStatus.textContent = `Tautan kamar & fasilitas (${galleryDirectUrl}) berhasil disalin — siap ditempel ke WhatsApp ✅`;
       elements.copyGalleryWaStatus.hidden = false;
     }
-    if (copyGalleryResetTimer) window.clearTimeout(copyGalleryResetTimer);
-    copyGalleryResetTimer = window.setTimeout(() => {
-      if (labelEl) labelEl.textContent = "Salin untuk WA";
-    }, 2500);
-  } catch (error) {
-    console.error("Gagal menyalin tautan galeri:", error);
-    if (elements.copyGalleryWaStatus) {
-      elements.copyGalleryWaStatus.textContent = `Salin manual tautan ini untuk WhatsApp: ${galleryDirectUrl}`;
-      elements.copyGalleryWaStatus.hidden = false;
+    if (elements.copyGalleryWaButton) {
+      elements.copyGalleryWaButton.disabled = false;
     }
   }
 }
 
 if (elements.copyGalleryWaButton) {
-  elements.copyGalleryWaButton.addEventListener("click", copyGalleryLinkForWhatsApp);
+  elements.copyGalleryWaButton.addEventListener("click", shareGalleryPhotos);
 }
 
 function updateCheckoutMinimum() {
