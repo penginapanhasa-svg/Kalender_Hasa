@@ -129,18 +129,18 @@ h1, h2, h3, p { margin: 0; }
 .brand-shortcut:hover { transform: translateY(-1px); }
 
 .brand-contact {
-  border-color: #136c37;
-  background: linear-gradient(180deg, #1b8c49 0%, #15763c 100%);
-  box-shadow: 0 6px 16px rgba(21, 118, 60, 0.22);
+  border-color: var(--olive-deep);
+  background: linear-gradient(180deg, #527844 0%, #3d5d31 100%);
+  box-shadow: 0 6px 16px rgba(51, 80, 41, 0.22);
   color: #fff;
   text-align: left;
   white-space: normal;
 }
 
 .brand-contact:hover {
-  border-color: #0f5d2e;
-  background: linear-gradient(180deg, #187f42 0%, #116834 100%);
-  box-shadow: 0 8px 20px rgba(21, 118, 60, 0.28);
+  border-color: #294120;
+  background: linear-gradient(180deg, #47683a 0%, #335029 100%);
+  box-shadow: 0 8px 20px rgba(51, 80, 41, 0.28);
 }
 
 .brand-contact-copy { display: grid; min-width: 0; gap: 2px; }
