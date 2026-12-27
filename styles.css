@@ -722,6 +722,11 @@ h1 {
   line-height: 1.6;
 }
 
+.booking-disclaimer strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 /* Step 2: Calendar */
 .calendar-layout {
   display: block;
@@ -2777,7 +2782,7 @@ h1 {
   background: var(--terracotta-soft);
 }
 
-.welcome-modal-notice strong {
+.welcome-modal-notice > strong {
   display: block;
   margin-bottom: 4px;
   color: #9e4827;
@@ -2789,6 +2794,13 @@ h1 {
   color: #5e3b2d;
   font-size: 13px;
   line-height: 1.55;
+}
+
+.welcome-modal-notice p strong {
+  display: inline;
+  margin-bottom: 0;
+  color: #7e361c;
+  font-weight: 800;
 }
 
 .welcome-modal-notice a {
