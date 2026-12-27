@@ -67,7 +67,7 @@ let roomSelectTouched = false;
 let roomBlurTimer = null;
 let mascotDismissed = true;
 let mascotBookingMessage = "";
-const MASCOT_INTRO_AUTO_HIDE_MS = 5000;
+const MASCOT_INTRO_AUTO_HIDE_MS = 2000;
 
 let records = [];
 let selectedDateKey = "";
