@@ -15,16 +15,20 @@
   --terracotta: #c26a46;
   --terracotta-soft: #fdf2ed;
   --terracotta-border: #efc9b8;
+  --checkout-blue: #2563eb;
+  --checkout-blue-deep: #1d4ed8;
+  --checkout-blue-soft: #eff6ff;
+  --checkout-blue-border: #93c5fd;
   --wa: #178243;
   --wa-hover: #126d37;
   --available-bg: #e7f6ee;
   --available-border: #bde2cc;
   --available-text: #1c623f;
   --available-dot: #269f61;
-  --full-bg: #fdf1ee;
-  --full-border: #f0d0c7;
-  --full-text: #9d4e3e;
-  --full-dot: #d6715c;
+  --full-bg: #fef2f2;
+  --full-border: #fca5a5;
+  --full-text: #b91c1c;
+  --full-dot: #dc2626;
   --radius-card: 18px;
   --radius-md: 12px;
   --radius-sm: 9px;
@@ -508,12 +512,23 @@ h1 {
   box-shadow: 0 0 0 3.5px rgba(71, 104, 58, 0.14);
 }
 
+#booking-check-out:focus {
+  border-color: var(--checkout-blue);
+  box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.16);
+}
+
 .booking-result {
   margin-top: 18px;
   padding: 18px 20px;
   border: 1px solid #e1eadc;
   border-radius: 14px;
   background: linear-gradient(180deg, #f9fbf7 0%, #f4f8f1 100%);
+  transition: border-color .2s ease, background .2s ease;
+}
+
+.booking-result.is-unavailable {
+  border-color: var(--full-border);
+  background: linear-gradient(180deg, #fff5f5 0%, #fef2f2 100%);
 }
 
 .booking-status {
@@ -566,6 +581,7 @@ h1 {
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--full-dot);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
 }
 
 .booking-status.unknown {
@@ -928,7 +944,11 @@ h1 {
 }
 
 .calendar-guide-tooltip.is-step-checkout .calendar-guide-picker span {
-  color: #a85434;
+  color: var(--checkout-blue-deep);
+}
+
+.calendar-guide-tooltip.is-unavailable .calendar-guide-picker span {
+  color: #b91c1c;
 }
 
 .calendar-guide-picker input {
@@ -945,6 +965,14 @@ h1 {
 .calendar-guide-picker input:focus {
   outline: 2px solid var(--olive);
   outline-offset: 1px;
+}
+
+.calendar-guide-tooltip.is-step-checkout .calendar-guide-picker input:focus {
+  outline-color: var(--checkout-blue);
+}
+
+.calendar-guide-tooltip.is-unavailable .calendar-guide-picker input:focus {
+  outline-color: #dc2626;
 }
 
 .calendar-guide-tooltip[hidden] {
@@ -965,16 +993,29 @@ h1 {
 }
 
 .calendar-guide-tooltip.is-step-checkout {
-  border-color: #a85434;
-  background: linear-gradient(135deg, #a85434 0%, #c26a46 100%);
-  box-shadow: 0 8px 20px rgba(186, 95, 60, 0.28);
-  animation: calendarTooltipPop .28s cubic-bezier(0.22, 1, 0.36, 1), calendarTooltipBobWarm 1.45s ease-in-out .28s infinite;
+  border-color: var(--checkout-blue-deep);
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+  animation: calendarTooltipPop .28s cubic-bezier(0.22, 1, 0.36, 1), calendarTooltipBobBlue 1.45s ease-in-out .28s infinite;
 }
 
 .calendar-guide-tooltip.is-step-checkout::after {
-  border-right-color: #a85434;
-  border-bottom-color: #a85434;
-  background: #b65f3d;
+  border-right-color: var(--checkout-blue-deep);
+  border-bottom-color: var(--checkout-blue-deep);
+  background: #2157df;
+}
+
+.calendar-guide-tooltip.is-unavailable {
+  border-color: #b91c1c;
+  background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.28);
+  animation: calendarTooltipPop .28s cubic-bezier(0.22, 1, 0.36, 1), calendarTooltipBobRed 1.45s ease-in-out .28s infinite;
+}
+
+.calendar-guide-tooltip.is-unavailable::after {
+  border-right-color: #b91c1c;
+  border-bottom-color: #b91c1c;
+  background: #c81e1e;
 }
 
 .calendar-guide-text strong {
@@ -983,7 +1024,11 @@ h1 {
 }
 
 .calendar-guide-tooltip.is-step-checkout .calendar-guide-text strong {
-  color: #ffeadf;
+  color: #dbeafe;
+}
+
+.calendar-guide-tooltip.is-unavailable .calendar-guide-text strong {
+  color: #fee2e2;
 }
 
 .calendar-guide-text em {
@@ -998,14 +1043,25 @@ h1 {
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
-@keyframes calendarTooltipBobWarm {
+@keyframes calendarTooltipBobBlue {
   0%, 100% {
     transform: translateY(0);
-    box-shadow: 0 8px 20px rgba(186, 95, 60, 0.26), 0 0 0 0 rgba(194, 106, 70, 0.55);
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.26), 0 0 0 0 rgba(37, 99, 235, 0.55);
   }
   50% {
     transform: translateY(-4px);
-    box-shadow: 0 12px 24px rgba(186, 95, 60, 0.38), 0 0 0 6px rgba(194, 106, 70, 0);
+    box-shadow: 0 12px 24px rgba(37, 99, 235, 0.38), 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+}
+
+@keyframes calendarTooltipBobRed {
+  0%, 100% {
+    transform: translateY(0);
+    box-shadow: 0 8px 20px rgba(220, 38, 38, 0.26), 0 0 0 0 rgba(220, 38, 38, 0.55);
+  }
+  50% {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(220, 38, 38, 0.38), 0 0 0 6px rgba(220, 38, 38, 0);
   }
 }
 
@@ -1082,8 +1138,8 @@ h1 {
 }
 
 .calendar-day.status-full:hover:not(.empty) {
-  background: #fbf1ee;
-  box-shadow: inset 0 0 0 1.5px #e3b9ad;
+  background: #fef2f2;
+  box-shadow: inset 0 0 0 1.5px #fca5a5;
 }
 
 .calendar-day.selected {
@@ -1093,8 +1149,8 @@ h1 {
 }
 
 .calendar-day.status-full.selected {
-  background: #faeae5;
-  box-shadow: inset 0 0 0 2px var(--terracotta);
+  background: #fee2e2;
+  box-shadow: inset 0 0 0 2px #dc2626;
 }
 
 .calendar-day.is-in-range {
@@ -1111,8 +1167,8 @@ h1 {
 
 .calendar-day.is-range-end {
   z-index: 2;
-  background: #fdf1ea;
-  box-shadow: inset -2px 2px 0 var(--terracotta), inset 0 -2px 0 var(--terracotta);
+  background: var(--checkout-blue-soft);
+  box-shadow: inset -2px 2px 0 var(--checkout-blue), inset 0 -2px 0 var(--checkout-blue);
 }
 
 .calendar-day.is-range-start::after,
@@ -1144,12 +1200,12 @@ h1 {
   left: 0;
   right: 40%;
   border-radius: 0 999px 999px 0;
-  background: linear-gradient(90deg, var(--olive) 0%, var(--terracotta) 100%);
+  background: linear-gradient(90deg, var(--olive) 0%, var(--checkout-blue) 100%);
 }
 
 .calendar-day.status-full.is-range-start {
-  background: #faeae5;
-  box-shadow: inset 2px 2px 0 var(--terracotta), inset 0 -2px 0 var(--terracotta);
+  background: #fee2e2;
+  box-shadow: inset 2px 2px 0 #dc2626, inset 0 -2px 0 #dc2626;
 }
 
 .day-range-tag {
@@ -1166,7 +1222,7 @@ h1 {
 }
 
 .calendar-day.is-range-end .day-range-tag {
-  background: var(--terracotta);
+  background: var(--checkout-blue);
 }
 
 @media (max-width: 720px) {
@@ -1330,7 +1386,8 @@ h1 {
   .is-room-attention .booking-room-label,
   .room-guide-tooltip,
   .calendar-guide-tooltip,
-  .calendar-guide-tooltip.is-step-checkout {
+  .calendar-guide-tooltip.is-step-checkout,
+  .calendar-guide-tooltip.is-unavailable {
     animation: none;
   }
 }

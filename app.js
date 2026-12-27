@@ -22,6 +22,7 @@ const elements = {
   roomCountOptions: Array.from(document.querySelectorAll("#room-count-options [data-room-count]")),
   bookingRoomField: document.querySelector("#booking-room-field"),
   roomGuideTooltip: document.querySelector("#room-guide-tooltip"),
+  bookingResult: document.querySelector(".booking-result"),
   bookingStatus: document.querySelector("#booking-status"),
   bookingDetails: document.querySelector("#booking-details"),
   bookingRateSummary: document.querySelector("#booking-rate-summary"),
@@ -199,13 +200,15 @@ function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
   elements.bookingWhatsApp.hidden = false;
 }
 
-function updateCalendarGuideTooltip() {
+function updateCalendarGuideTooltip({ isUnavailable = false } = {}) {
   if (!elements.calendarGuideTooltip || !elements.calendarGuideText) return;
   const checkInValue = elements.bookingCheckIn.value;
   const checkOutValue = elements.bookingCheckOut.value;
 
   let nextMode = "checkin";
-  if (calendarSelectionStage === "checkout" && checkInValue) {
+  if (isUnavailable) {
+    nextMode = "unavailable";
+  } else if (calendarSelectionStage === "checkout" && checkInValue) {
     nextMode = "checkout";
   } else if (checkInValue && checkOutValue && checkOutValue > checkInValue) {
     nextMode = "hidden";
@@ -213,6 +216,7 @@ function updateCalendarGuideTooltip() {
 
   if (nextMode === "hidden") {
     elements.calendarGuideTooltip.hidden = true;
+    elements.calendarGuideTooltip.classList.remove("is-step-checkin", "is-step-checkout", "is-unavailable");
     lastCalendarGuideMode = "hidden";
     return;
   }
@@ -221,8 +225,21 @@ function updateCalendarGuideTooltip() {
   elements.calendarGuideTooltip.hidden = false;
   elements.calendarGuideTooltip.classList.toggle("is-step-checkin", nextMode === "checkin");
   elements.calendarGuideTooltip.classList.toggle("is-step-checkout", nextMode === "checkout");
+  elements.calendarGuideTooltip.classList.toggle("is-unavailable", nextMode === "unavailable");
 
-  if (nextMode === "checkout") {
+  if (nextMode === "unavailable") {
+    elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Mohon maaf, <em>kamar tidak tersedia</em> di tanggal ini. Pilih tanggal lain ya 👇";
+    if (elements.calendarGuidePicked) {
+      elements.calendarGuidePicked.hidden = true;
+    }
+    if (elements.calendarGuidePickerLabel) {
+      elements.calendarGuidePickerLabel.textContent = "Tgl masuk";
+    }
+    if (elements.calendarGuideDateInput) {
+      elements.calendarGuideDateInput.min = dateKey(new Date());
+      elements.calendarGuideDateInput.value = "";
+    }
+  } else if (nextMode === "checkout") {
     elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Sekarang pilih <em>tanggal keluar</em> di kalender ya 👇";
     if (elements.calendarGuidePicked) {
       elements.calendarGuidePicked.textContent = `Masuk: ${formatBookingDate(checkInValue)}`;
@@ -445,6 +462,9 @@ function renderBookingQuote() {
   elements.bookingWhatsApp.hidden = true;
   elements.bookingDetails.hidden = true;
   elements.bookingStatus.className = "booking-status";
+  if (elements.bookingResult) {
+    elements.bookingResult.classList.remove("is-unavailable");
+  }
 
   const checkInValue = elements.bookingCheckIn.value;
   const checkOutValue = elements.bookingCheckOut.value;
@@ -466,6 +486,9 @@ function renderBookingQuote() {
     setMascotMood("happy");
     elements.bookingStatus.textContent = "Tanggal check-out harus setelah tanggal check-in.";
     elements.bookingStatus.classList.add("unavailable");
+    if (elements.bookingResult) {
+      elements.bookingResult.classList.add("is-unavailable");
+    }
     return;
   }
 
@@ -557,8 +580,12 @@ function renderBookingQuote() {
     dismissRoomGuide();
     cancelMascotAutoHide();
     setPickOtherDateVisible(true);
+    updateCalendarGuideTooltip({ isUnavailable: true });
     elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
     elements.bookingStatus.classList.add("unavailable");
+    if (elements.bookingResult) {
+      elements.bookingResult.classList.add("is-unavailable");
+    }
     mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Klik tombol Pilih tanggal lain untuk langsung ke kalender ya!";
     notifyMascot(mascotBookingMessage, { open: true, mood: "sad" });
     return;
@@ -1058,7 +1085,7 @@ if (elements.calendarGuideDateInput) {
   elements.calendarGuideDateInput.addEventListener("change", () => {
     const picked = String(elements.calendarGuideDateInput.value || "").trim();
     if (!picked) return;
-    if (calendarSelectionStage === "checkout" && elements.bookingCheckIn.value) {
+    if (lastCalendarGuideMode === "checkout" && calendarSelectionStage === "checkout" && elements.bookingCheckIn.value) {
       if (picked > elements.bookingCheckIn.value) {
         elements.bookingCheckOut.value = picked;
         handleCheckOutUpdate();
