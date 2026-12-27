@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=65" />
+    <link rel="stylesheet" href="./styles.css?v=66" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=62" defer></script>
+    <script src="./app.js?v=63" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -272,6 +272,17 @@
                       rel="noopener noreferrer"
                       hidden
                     >Konfirmasi via WhatsApp</a>
+                    <button
+                      class="switch-one-room-button"
+                      id="booking-switch-one-room"
+                      type="button"
+                      hidden
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 12h18M4 12V7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V12M4 12v5M20 12v5M8 12V9.5h8V12"></path>
+                      </svg>
+                      <span>Pesan 1 kamar saja</span>
+                    </button>
                     <button
                       class="pick-other-date-button"
                       id="booking-pick-other-date"

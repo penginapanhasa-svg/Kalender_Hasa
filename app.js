@@ -30,6 +30,7 @@ const elements = {
   bookingTotalLabel: document.querySelector("#booking-total-label"),
   bookingWhatsApp: document.querySelector("#booking-whatsapp"),
   waGuideTooltip: document.querySelector("#wa-guide-tooltip"),
+  bookingSwitchOneRoom: document.querySelector("#booking-switch-one-room"),
   bookingPickOtherDate: document.querySelector("#booking-pick-other-date"),
   calendarSection: document.querySelector("#kalender"),
   calendarFrame: document.querySelector(".calendar-frame"),
@@ -200,7 +201,11 @@ function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
   elements.bookingWhatsApp.hidden = false;
 }
 
-function updateCalendarGuideTooltip({ isUnavailable = false } = {}) {
+function updateCalendarGuideTooltip({
+  isUnavailable = false,
+  availableRoomCount = 0,
+  requestedRoomCount = 1,
+} = {}) {
   if (!elements.calendarGuideTooltip || !elements.calendarGuideText) return;
   const checkInValue = elements.bookingCheckIn.value;
   const checkOutValue = elements.bookingCheckOut.value;
@@ -228,7 +233,11 @@ function updateCalendarGuideTooltip({ isUnavailable = false } = {}) {
   elements.calendarGuideTooltip.classList.toggle("is-unavailable", nextMode === "unavailable");
 
   if (nextMode === "unavailable") {
-    elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Mohon maaf, <em>kamar tidak tersedia</em> di tanggal ini. Pilih tanggal lain ya 👇";
+    if (requestedRoomCount > 1 && availableRoomCount === 1) {
+      elements.calendarGuideText.innerHTML = `<strong>Haifa:</strong> Maaf ya, tanggal ini tidak tersedia <em>${requestedRoomCount} kamar</em> — hanya bisa <em>1 kamar</em>. Pilih 1 kamar saja atau ganti tanggal lain ya 👇`;
+    } else {
+      elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Mohon maaf, <em>kamar tidak tersedia</em> di tanggal ini. Pilih tanggal lain ya 👇";
+    }
     if (elements.calendarGuidePicked) {
       elements.calendarGuidePicked.hidden = true;
     }
@@ -292,14 +301,14 @@ function isHolidayNight(timestamp) {
   return (month === 12 && day >= 24) || (month === 1 && day <= 4);
 }
 
-function getStayAvailability(checkInTimestamp, nights, roomCount) {
+function getStayAvailabilityInfo(checkInTimestamp, nights, roomCount) {
   const dataByDate = getRecordMap();
   let availableForEntireStay = null;
 
   for (let night = 0; night < nights; night += 1) {
     const dateKey = dateKeyFromTimestamp(checkInTimestamp + night * DAY_MS);
     const record = dataByDate.get(dateKey);
-    if (!record) return "unknown";
+    if (!record) return { status: "unknown", availableRoomCount: 0 };
 
     const availableRooms = Object.entries(record.rooms)
       .filter(([, occupied]) => !occupied)
@@ -309,7 +318,11 @@ function getStayAvailability(checkInTimestamp, nights, roomCount) {
       : availableForEntireStay.filter((room) => availableRooms.includes(room));
   }
 
-  return availableForEntireStay.length >= roomCount ? "available" : "unavailable";
+  const availableRoomCount = availableForEntireStay ? availableForEntireStay.length : 0;
+  return {
+    status: availableRoomCount >= roomCount ? "available" : "unavailable",
+    availableRoomCount,
+  };
 }
 
 function updateRoomAttention(active) {
@@ -460,6 +473,9 @@ function renderBookingQuote() {
   setPickOtherDateVisible(false);
   setWhatsAppGuide(false);
   elements.bookingWhatsApp.hidden = true;
+  if (elements.bookingSwitchOneRoom) {
+    elements.bookingSwitchOneRoom.hidden = true;
+  }
   elements.bookingDetails.hidden = true;
   elements.bookingStatus.className = "booking-status";
   if (elements.bookingResult) {
@@ -560,7 +576,8 @@ function renderBookingQuote() {
     return;
   }
 
-  const availability = getStayAvailability(checkInTimestamp, nights, roomCount);
+  const availabilityInfo = getStayAvailabilityInfo(checkInTimestamp, nights, roomCount);
+  const availability = availabilityInfo.status;
   if (availability === "unknown") {
     setMascotMood("happy");
     elements.bookingStatus.textContent = "Data ketersediaan untuk sebagian tanggal belum tersedia. Hubungi kami untuk konfirmasi.";
@@ -580,13 +597,30 @@ function renderBookingQuote() {
     dismissRoomGuide();
     cancelMascotAutoHide();
     setPickOtherDateVisible(true);
-    updateCalendarGuideTooltip({ isUnavailable: true });
-    elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
+    const onlyOneRoomAvailable = roomCount > 1 && availabilityInfo.availableRoomCount === 1;
+    const oneRoomTotal = baseStayCostPerRoom + holidaySurcharge;
+    updateCalendarGuideTooltip({
+      isUnavailable: true,
+      availableRoomCount: availabilityInfo.availableRoomCount,
+      requestedRoomCount: roomCount,
+    });
+    if (onlyOneRoomAvailable) {
+      elements.bookingStatus.textContent = `Mohon maaf, untuk tanggal ini tidak tersedia ${roomCount} kamar — hanya tersedia 1 kamar.`;
+      elements.bookingRateSummary.textContent = `${stayPeriodSummary} · Hanya tersedia 1 kamar (${formatCurrency(oneRoomTotal)}).`;
+      if (elements.bookingSwitchOneRoom) {
+        const btnLabel = elements.bookingSwitchOneRoom.querySelector("span");
+        if (btnLabel) btnLabel.textContent = `Pesan 1 kamar saja (${formatCurrency(oneRoomTotal)})`;
+        elements.bookingSwitchOneRoom.hidden = false;
+      }
+      mascotBookingMessage = `Maaf ya, untuk tanggal ini tidak tersedia ${roomCount} kamar — hanya bisa 1 kamar (${formatCurrency(oneRoomTotal)}). Kamu bisa ketuk Pesan 1 kamar saja atau Pilih tanggal lain ya!`;
+    } else {
+      elements.bookingStatus.textContent = "Mohon maaf, kamar sudah penuh.";
+      mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Klik tombol Pilih tanggal lain untuk langsung ke kalender ya!";
+    }
     elements.bookingStatus.classList.add("unavailable");
     if (elements.bookingResult) {
       elements.bookingResult.classList.add("is-unavailable");
     }
-    mascotBookingMessage = "Yah, maaf ya kamar sudah penuh di tanggal ini… Klik tombol Pilih tanggal lain untuk langsung ke kalender ya!";
     notifyMascot(mascotBookingMessage, { open: true, mood: "sad" });
     return;
   }
@@ -1142,6 +1176,16 @@ elements.bookingWhatsApp.addEventListener("click", () => {
   dismissRoomGuide();
   setWhatsAppGuide(false);
 });
+if (elements.bookingSwitchOneRoom) {
+  elements.bookingSwitchOneRoom.addEventListener("click", () => {
+    elements.bookingRoomCount.value = "1";
+    syncRoomCountButtons();
+    dismissRoomGuide();
+    renderBookingQuote();
+    renderCalendar();
+    guideUserToWhatsApp();
+  });
+}
 if (elements.bookingPickOtherDate) {
   elements.bookingPickOtherDate.addEventListener("click", jumpToCalendarForOtherDate);
 }

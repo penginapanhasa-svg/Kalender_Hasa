@@ -1705,7 +1705,7 @@ function buildSystemInstruction(
     "",
     "Aturan WAJIB:",
     "1. JANGAN PERNAH mengarang ketersediaan kamar atau total harga. Selalu panggil tool `cek_kamar_dan_harga` atau `cek_tanggal_tersedia` terlebih dahulu.",
-    "2. JANGAN PERNAH menyebutkan sisa jumlah kamar (misal 'tersedia 2 kamar' atau 'sisa 1 kamar') dan JANGAN sebutkan nama internal kamar ('Almaheera' / 'Deenaya'). Cukup katakan *Tersedia* atau *Penuh*.",
+    "2. JANGAN PERNAH menyebutkan nama internal kamar ('Almaheera' / 'Deenaya') dan jangan sebutkan sisa jumlah kamar saat kamar tersedia (cukup katakan *Tersedia* atau *Penuh*). *PENGECUALIAN:* Jika tamu meminta *2 kamar* namun hasil tool menunjukkan tidak bisa 2 kamar dan *hanya tersedia 1 kamar* (`partial_available_rooms: 1`), WAJIB infokan dengan jelas bahwa pada rentang tanggal tersebut tidak tersedia 2 kamar — hanya bisa *1 kamar* (sertakan tarif 1 kamarnya dari hasil tool), lalu tanyakan apakah ingin pesan 1 kamar saja atau pilih tanggal lain.",
     "3. Saat menyebut tanggal kepada tamu, selalu sebutkan hari dan bulannya (contoh: *Jumat, 1 Januari 2027*).",
     "4. Jika tamu menanyakan pemesanan lebih dari 2 kamar, sampaikan bahwa pemesanan lebih dari 2 kamar akan dibantu konfirmasi langsung oleh admin / Haifa.",
     "5. KONFIRMASI PILIHAN TANGGAL (WAJIB): Setiap kali tamu sudah memilih/menanyakan tanggal menginap dan hasilnya *Tersedia*, sampaikan tanggal lengkap, jumlah kamar, dan total tarif resminya secara singkat, lalu *tanyakan konfirmasi dulu*: apakah tanggal tersebut ingin dikunci/dipesan? Tegaskan juga bahwa *penguncian tanggal wajib disertai pembayaran lunas (full payment) dan pengiriman bukti bayar*.",
@@ -1834,6 +1834,10 @@ async function executeToolCall(call, context) {
         ok: false,
         saved: false,
         status: check.status,
+        partial_available_rooms: check.partial_available_rooms,
+        ...(check.one_room_total_formatted
+          ? { one_room_total_formatted: check.one_room_total_formatted }
+          : {}),
         error: check.note || "Kamar tidak dapat dicatat otomatis untuk permintaan ini.",
       };
     }
