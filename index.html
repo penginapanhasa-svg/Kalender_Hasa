@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=56" />
+    <link rel="stylesheet" href="./styles.css?v=57" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=57" defer></script>
+    <script src="./app.js?v=58" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -182,6 +182,12 @@
                   <span class="calendar-legend-item is-available"><span class="day-badge-dot" aria-hidden="true"></span>Tersedia</span>
                   <span class="calendar-legend-item is-full"><span class="day-badge-dot" aria-hidden="true"></span>Penuh</span>
                 </div>
+              </div>
+              <div class="calendar-guide-tooltip is-step-checkin" id="calendar-guide-tooltip" role="status" aria-live="polite">
+                <span class="room-guide-avatar" aria-hidden="true">H</span>
+                <span class="calendar-guide-text" id="calendar-guide-text">
+                  <strong>Haifa:</strong> Pilih <em>tanggal masuk</em> di kalender di bawah ya 👇
+                </span>
               </div>
               <div class="calendar-frame">
                 <div class="weekday-row" aria-hidden="true">

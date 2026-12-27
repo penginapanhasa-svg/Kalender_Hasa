@@ -845,6 +845,87 @@ h1 {
   transition: box-shadow .25s ease, border-color .25s ease;
 }
 
+.calendar-guide-tooltip {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  margin-bottom: 11px;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+  border: 1px solid var(--olive-deep);
+  border-radius: 12px;
+  background: linear-gradient(135deg, #335029 0%, #47683a 100%);
+  box-shadow: 0 8px 20px rgba(51, 80, 41, 0.24);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  animation: roomTooltipBob 1.45s ease-in-out infinite;
+}
+
+.calendar-guide-tooltip[hidden] {
+  display: none;
+}
+
+.calendar-guide-tooltip::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: 26px;
+  width: 12px;
+  height: 12px;
+  border-right: 1px solid var(--olive-deep);
+  border-bottom: 1px solid var(--olive-deep);
+  background: #3d5b31;
+  transform: rotate(45deg);
+}
+
+.calendar-guide-tooltip.is-step-checkout {
+  border-color: #a85434;
+  background: linear-gradient(135deg, #a85434 0%, #c26a46 100%);
+  box-shadow: 0 8px 20px rgba(186, 95, 60, 0.28);
+  animation: calendarTooltipPop .28s cubic-bezier(0.22, 1, 0.36, 1), calendarTooltipBobWarm 1.45s ease-in-out .28s infinite;
+}
+
+.calendar-guide-tooltip.is-step-checkout::after {
+  border-right-color: #a85434;
+  border-bottom-color: #a85434;
+  background: #b65f3d;
+}
+
+.calendar-guide-text strong {
+  color: #e4f4dc;
+  font-weight: 800;
+}
+
+.calendar-guide-tooltip.is-step-checkout .calendar-guide-text strong {
+  color: #ffeadf;
+}
+
+.calendar-guide-text em {
+  font-style: normal;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@keyframes calendarTooltipPop {
+  0% { transform: translateY(4px) scale(0.96); opacity: 0.7; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes calendarTooltipBobWarm {
+  0%, 100% {
+    transform: translateY(0);
+    box-shadow: 0 8px 20px rgba(186, 95, 60, 0.26), 0 0 0 0 rgba(194, 106, 70, 0.55);
+  }
+  50% {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(186, 95, 60, 0.38), 0 0 0 6px rgba(194, 106, 70, 0);
+  }
+}
+
 .calendar-frame.is-date-spotlight {
   border-color: var(--olive);
   box-shadow: 0 0 0 4px rgba(71, 104, 58, 0.22);
@@ -1151,7 +1232,9 @@ h1 {
 
 @media (prefers-reduced-motion: reduce) {
   .is-room-attention .booking-room-label,
-  .room-guide-tooltip {
+  .room-guide-tooltip,
+  .calendar-guide-tooltip,
+  .calendar-guide-tooltip.is-step-checkout {
     animation: none;
   }
 }
@@ -1954,6 +2037,7 @@ h1 {
   .calendar-reset-button { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
 
   .calendar-toolbar { align-items: center; margin-bottom: 12px; gap: 10px; }
+  .calendar-guide-tooltip { display: flex; width: 100%; font-size: 12px; padding: 8px 12px; }
   .icon-button { width: 40px; height: 40px; }
   .icon-button svg { width: 19px; height: 19px; }
   .today-button { height: 40px; padding: 0 12px; font-size: 12.5px; }

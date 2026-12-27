@@ -32,6 +32,8 @@ const elements = {
   bookingPickOtherDate: document.querySelector("#booking-pick-other-date"),
   calendarSection: document.querySelector("#kalender"),
   calendarFrame: document.querySelector(".calendar-frame"),
+  calendarGuideTooltip: document.querySelector("#calendar-guide-tooltip"),
+  calendarGuideText: document.querySelector("#calendar-guide-text"),
   calendarHelp: document.querySelector("#calendar-help"),
   calendarResetDates: document.querySelector("#calendar-reset-dates"),
   locationMap: document.querySelector("#location-map"),
@@ -67,6 +69,7 @@ let visibleMonth = new Date();
 let hasCalendarData = false;
 let hasFocusedInitialHash = false;
 let calendarSelectionStage = "checkin";
+let lastCalendarGuideMode = "";
 let roomGuideActive = false;
 let roomGuideFocusTimer = null;
 const AUTO_REFRESH_INTERVAL_MS = 30000;
@@ -192,7 +195,45 @@ function setBookingWhatsApp(message, label = "Konfirmasi via WhatsApp") {
   elements.bookingWhatsApp.hidden = false;
 }
 
+function updateCalendarGuideTooltip() {
+  if (!elements.calendarGuideTooltip || !elements.calendarGuideText) return;
+  const checkInValue = elements.bookingCheckIn.value;
+  const checkOutValue = elements.bookingCheckOut.value;
+
+  let nextMode = "checkin";
+  if (calendarSelectionStage === "checkout" && checkInValue) {
+    nextMode = "checkout";
+  } else if (checkInValue && checkOutValue && checkOutValue > checkInValue) {
+    nextMode = "hidden";
+  }
+
+  if (nextMode === "hidden") {
+    elements.calendarGuideTooltip.hidden = true;
+    lastCalendarGuideMode = "hidden";
+    return;
+  }
+
+  const changed = nextMode !== lastCalendarGuideMode;
+  elements.calendarGuideTooltip.hidden = false;
+  elements.calendarGuideTooltip.classList.toggle("is-step-checkin", nextMode === "checkin");
+  elements.calendarGuideTooltip.classList.toggle("is-step-checkout", nextMode === "checkout");
+
+  if (nextMode === "checkout") {
+    elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Sekarang pilih <em>tanggal keluar</em> di kalender ya 👇";
+  } else {
+    elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Pilih <em>tanggal masuk</em> di kalender di bawah ya 👇";
+  }
+
+  if (changed) {
+    elements.calendarGuideTooltip.style.animation = "none";
+    void elements.calendarGuideTooltip.offsetWidth;
+    elements.calendarGuideTooltip.style.animation = "";
+    lastCalendarGuideMode = nextMode;
+  }
+}
+
 function updateCalendarHelpText() {
+  updateCalendarGuideTooltip();
   if (!elements.calendarHelp) return;
   const checkInValue = elements.bookingCheckIn.value;
   if (calendarSelectionStage === "checkout" && checkInValue) {
