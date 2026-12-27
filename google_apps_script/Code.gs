@@ -20,6 +20,9 @@ const INFO_SHEET_NAME = "Info_Bot";
 const MUTASI_SHEET_NAME = "Mutasi_BRI";
 const EXPENSE_SHEET_NAME = "Pengeluaran";
 const FEEDBACK_SHEET_NAME = "Saran_Tamu";
+const MEMORY_SHEET_NAME = "Memori_Haifa";
+const LEARNING_LOG_SHEET_NAME = "Log_Belajar";
+const GUEST_MEMORY_SHEET_NAME = "Memori_Tamu";
 const MIMI_FEE_PER_ROOM_IDR = 30000;
 const MIMI_FEE_START_MONTH = "2026-12";
 const MIMI_EXPENSE_CATEGORY = "Penagihan Kak Mimi";
@@ -1816,6 +1819,582 @@ function readFeedbackFromSheet(spreadsheet, monthFilter) {
   };
 }
 
+function getOrCreateMemorySheet(spreadsheet) {
+  let sheet = findSheetCaseInsensitive(spreadsheet, MEMORY_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(MEMORY_SHEET_NAME);
+    const headers = [
+      "Id",
+      "Waktu_Catat",
+      "Topik",
+      "Isi_Memori",
+      "Sumber",
+      "Status",
+    ];
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getOrCreateLearningLogSheet(spreadsheet) {
+  let sheet = findSheetCaseInsensitive(spreadsheet, LEARNING_LOG_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(LEARNING_LOG_SHEET_NAME);
+    const headers = [
+      "Id",
+      "Waktu_Masuk",
+      "Nama_Tamu",
+      "No_WA",
+      "Topik_Ringkas",
+      "Pertanyaan_Tamu",
+      "Jawaban_Sementara",
+      "Status",
+    ];
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getOrCreateGuestMemorySheet(spreadsheet) {
+  let sheet = findSheetCaseInsensitive(spreadsheet, GUEST_MEMORY_SHEET_NAME);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(GUEST_MEMORY_SHEET_NAME);
+    const headers = [
+      "No_WA",
+      "Nama_Tamu",
+      "Terakhir_Chat",
+      "Ringkasan_Preferensi",
+      "Riwayat_Inap",
+      "Catatan_Admin",
+    ];
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function generatePrefixedId(sheet, idCol, prefix) {
+  let maxNum = 0;
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2 && idCol !== -1) {
+    const colValues = sheet.getRange(2, idCol + 1, lastRow - 1, 1).getValues();
+    const re = new RegExp("^" + prefix + "(\\d+)$", "i");
+    for (let i = 0; i < colValues.length; i += 1) {
+      const m = re.exec(String(colValues[i][0] || "").trim());
+      if (m) {
+        const num = Number(m[1]);
+        if (num > maxNum) maxNum = num;
+      }
+    }
+  }
+  return prefix + String(maxNum + 1).padStart(3, "0");
+}
+
+function readHaifaMemories(spreadsheet, keywordFilter) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, MEMORY_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_memori"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_catat", "waktu", "updated_at"]);
+  const topicCol = findColumnByAliases(headers, ["topik", "topic", "judul", "kategori"]);
+  const contentCol = findColumnByAliases(headers, ["isi_memori", "isi", "memori", "nilai", "value", "keterangan"]);
+  const sourceCol = findColumnByAliases(headers, ["sumber", "source", "oleh"]);
+  const statusCol = findColumnByAliases(headers, ["status"]);
+
+  const kw = String(keywordFilter || "").trim().toLowerCase();
+  const items = [];
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const topic = topicCol === -1 ? "" : String(row[topicCol] || "").trim();
+    const value = contentCol === -1 ? "" : String(row[contentCol] || "").trim();
+    if (!topic && !value) continue;
+    const status = statusCol === -1 ? "Aktif" : String(row[statusCol] || "Aktif").trim();
+    if (status && (status.toLowerCase() === "nonaktif" || status.toLowerCase() === "dihapus")) {
+      continue;
+    }
+    if (kw && topic.toLowerCase().indexOf(kw) === -1 && value.toLowerCase().indexOf(kw) === -1) {
+      continue;
+    }
+    items.push({
+      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      waktu: timeCol === -1 ? "" : formatCellDate(row[timeCol]),
+      topic: topic || "Umum",
+      value,
+      source: sourceCol === -1 ? "Admin Bang Arief" : String(row[sourceCol] || "Admin Bang Arief").trim(),
+      status: status || "Aktif",
+    });
+  }
+  return items.slice(-60);
+}
+
+function markLearningLogResolved(spreadsheet, idOrTopic, resolvedLabel) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, LEARNING_LOG_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+
+  const target = String(idOrTopic || "").trim().toLowerCase();
+  if (!target) return 0;
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_log"]);
+  const topicCol = findColumnByAliases(headers, ["topik_ringkas", "topik", "topic"]);
+  const statusCol = findColumnByAliases(headers, ["status"]);
+  if (statusCol === -1) return 0;
+
+  let updated = 0;
+  for (let i = 1; i < values.length; i += 1) {
+    const rowId = idCol === -1 ? "" : String(values[i][idCol] || "").trim().toLowerCase();
+    const rowTopic = topicCol === -1 ? "" : String(values[i][topicCol] || "").trim().toLowerCase();
+    const rowStatus = String(values[i][statusCol] || "").trim().toLowerCase();
+    if (rowStatus.indexOf("sudah dipelajari") !== -1) continue;
+    if ((rowId && rowId === target) || (rowTopic && (rowTopic === target || rowTopic.indexOf(target) !== -1 || target.indexOf(rowTopic) !== -1))) {
+      sheet.getRange(i + 1, statusCol + 1).setValue(resolvedLabel || "Sudah Dipelajari");
+      updated += 1;
+    }
+  }
+  return updated;
+}
+
+function saveHaifaMemory(spreadsheet, payload) {
+  const topik = String(payload.topik || payload.topic || "").trim().slice(0, 120);
+  const isiMemori = String(payload.isi_memori || payload.value || payload.isi || "").trim().slice(0, 1000);
+  const sumber = String(payload.sumber || "Admin Bang Arief").trim().slice(0, 80);
+  const idLogBelajar = String(payload.id_log_belajar || "").trim();
+
+  if (!topik || !isiMemori) {
+    return { ok: false, error: "Topik dan isi memori wajib diisi." };
+  }
+
+  const sheet = getOrCreateMemorySheet(spreadsheet);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_memori"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_catat", "waktu", "updated_at"]);
+  const topicCol = findColumnByAliases(headers, ["topik", "topic", "judul", "kategori"]);
+  const contentCol = findColumnByAliases(headers, ["isi_memori", "isi", "memori", "nilai", "value", "keterangan"]);
+  const sourceCol = findColumnByAliases(headers, ["sumber", "source", "oleh"]);
+  const statusCol = findColumnByAliases(headers, ["status"]);
+
+  const timestamp = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
+  const normalizedTopik = topik.toLowerCase();
+
+  if (sheet.getLastRow() >= 2 && topicCol !== -1) {
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+    for (let i = 0; i < values.length; i += 1) {
+      const existingTopic = String(values[i][topicCol] || "").trim().toLowerCase();
+      if (existingTopic === normalizedTopik) {
+        const targetRow = i + 2;
+        const existingId = idCol === -1 ? "" : String(values[i][idCol] || "").trim();
+        if (timeCol !== -1) sheet.getRange(targetRow, timeCol + 1).setValue(timestamp);
+        if (contentCol !== -1) sheet.getRange(targetRow, contentCol + 1).setValue(isiMemori);
+        if (sourceCol !== -1) sheet.getRange(targetRow, sourceCol + 1).setValue(sumber);
+        if (statusCol !== -1) sheet.getRange(targetRow, statusCol + 1).setValue("Aktif");
+
+        const resolvedLogs = (idLogBelajar ? markLearningLogResolved(spreadsheet, idLogBelajar, "Sudah Dipelajari") : 0)
+          + markLearningLogResolved(spreadsheet, topik, "Sudah Dipelajari");
+
+        return {
+          ok: true,
+          updated: true,
+          sheet: sheet.getName(),
+          row: targetRow,
+          id: existingId,
+          topik,
+          isi_memori: isiMemori,
+          resolved_learning_logs: resolvedLogs,
+        };
+      }
+    }
+  }
+
+  const targetRow = findLastPopulatedRow(sheet, [idCol, topicCol, contentCol]) + 1;
+  const generatedId = generatePrefixedId(sheet, idCol, "M");
+  if (idCol !== -1) sheet.getRange(targetRow, idCol + 1).setValue(generatedId);
+  if (timeCol !== -1) sheet.getRange(targetRow, timeCol + 1).setValue(timestamp);
+  if (topicCol !== -1) sheet.getRange(targetRow, topicCol + 1).setValue(topik);
+  if (contentCol !== -1) sheet.getRange(targetRow, contentCol + 1).setValue(isiMemori);
+  if (sourceCol !== -1) sheet.getRange(targetRow, sourceCol + 1).setValue(sumber);
+  if (statusCol !== -1) sheet.getRange(targetRow, statusCol + 1).setValue("Aktif");
+
+  const resolvedLogs = (idLogBelajar ? markLearningLogResolved(spreadsheet, idLogBelajar, "Sudah Dipelajari") : 0)
+    + markLearningLogResolved(spreadsheet, topik, "Sudah Dipelajari");
+
+  return {
+    ok: true,
+    updated: false,
+    sheet: sheet.getName(),
+    row: targetRow,
+    id: generatedId,
+    topik,
+    isi_memori: isiMemori,
+    resolved_learning_logs: resolvedLogs,
+  };
+}
+
+function deleteHaifaMemory(spreadsheet, payload) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, MEMORY_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { ok: false, error: "Tab Memori_Haifa masih kosong." };
+  }
+
+  const targetId = String(payload.id_memori || payload.id || "").trim().toLowerCase();
+  const targetTopik = String(payload.topik || payload.topic || "").trim().toLowerCase();
+  if (!targetId && !targetTopik) {
+    return { ok: false, error: "Sebutkan ID memori atau topik yang ingin dihapus." };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_memori"]);
+  const topicCol = findColumnByAliases(headers, ["topik", "topic", "judul", "kategori"]);
+  const contentCol = findColumnByAliases(headers, ["isi_memori", "isi", "memori", "nilai", "value", "keterangan"]);
+
+  const matches = [];
+  for (let i = 1; i < values.length; i += 1) {
+    const rowId = idCol === -1 ? "" : String(values[i][idCol] || "").trim();
+    const rowTopik = topicCol === -1 ? "" : String(values[i][topicCol] || "").trim();
+    const rowIsi = contentCol === -1 ? "" : String(values[i][contentCol] || "").trim();
+
+    if (targetId && rowId.toLowerCase() !== targetId) continue;
+    if (targetTopik && rowTopik.toLowerCase().indexOf(targetTopik) === -1 && rowIsi.toLowerCase().indexOf(targetTopik) === -1) continue;
+
+    matches.push({
+      rowNumber: i + 1,
+      id: rowId,
+      topik: rowTopik,
+      isi_memori: rowIsi,
+    });
+  }
+
+  if (matches.length === 0) {
+    return { ok: false, error: "Tidak ditemukan memori yang cocok di tab Memori_Haifa." };
+  }
+
+  if (matches.length > 1 && !targetId) {
+    return {
+      ok: false,
+      need_confirmation: true,
+      error: "Ditemukan " + matches.length + " memori yang cocok. Sebutkan ID memori yang lebih spesifik.",
+      matches,
+    };
+  }
+
+  const victim = matches[0];
+  sheet.deleteRow(victim.rowNumber);
+  return {
+    ok: true,
+    deleted: victim,
+  };
+}
+
+function readLearningLogs(spreadsheet, onlyPending) {
+  const sheet = findSheetCaseInsensitive(spreadsheet, LEARNING_LOG_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { pending_count: 0, items: [] };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_log"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_masuk", "waktu"]);
+  const nameCol = findColumnByAliases(headers, ["nama_tamu", "nama"]);
+  const phoneCol = findColumnByAliases(headers, ["no_wa", "nomor_wa", "no_hp"]);
+  const topicCol = findColumnByAliases(headers, ["topik_ringkas", "topik"]);
+  const questionCol = findColumnByAliases(headers, ["pertanyaan_tamu", "pertanyaan"]);
+  const replyCol = findColumnByAliases(headers, ["jawaban_sementara", "jawaban"]);
+  const statusCol = findColumnByAliases(headers, ["status"]);
+
+  const items = [];
+  let pendingCount = 0;
+  for (let i = 1; i < values.length; i += 1) {
+    const row = values[i];
+    const topik = topicCol === -1 ? "" : String(row[topicCol] || "").trim();
+    const pertanyaan = questionCol === -1 ? "" : String(row[questionCol] || "").trim();
+    if (!topik && !pertanyaan) continue;
+    const status = statusCol === -1 ? "Menunggu Jawaban Admin" : String(row[statusCol] || "Menunggu Jawaban Admin").trim();
+    const isPending = status.toLowerCase().indexOf("menunggu") !== -1;
+    if (isPending) pendingCount += 1;
+    if (onlyPending && !isPending) continue;
+
+    items.push({
+      id: idCol === -1 ? "" : String(row[idCol] || "").trim(),
+      waktu: timeCol === -1 ? "" : formatCellDate(row[timeCol]),
+      nama_tamu: nameCol === -1 ? "" : String(row[nameCol] || "").trim(),
+      no_wa: phoneCol === -1 ? "" : String(row[phoneCol] || "").trim(),
+      topik_ringkas: topik,
+      pertanyaan_tamu: pertanyaan,
+      jawaban_sementara: replyCol === -1 ? "" : String(row[replyCol] || "").trim(),
+      status,
+    });
+  }
+
+  return {
+    pending_count: pendingCount,
+    items: items.reverse().slice(0, 30),
+  };
+}
+
+function recordLearningQuestion(spreadsheet, payload) {
+  const topikRingkas = String(payload.topik_ringkas || payload.topik || "").trim().slice(0, 120);
+  const pertanyaanTamu = String(payload.pertanyaan_tamu || payload.pertanyaan || "").trim().slice(0, 600);
+  const namaTamu = String(payload.nama_tamu || "").trim().slice(0, 100);
+  const noWa = String(payload.no_wa || "").trim().slice(0, 30);
+  const jawabanSementara = String(payload.jawaban_sementara || "Diarahkan ke Bang Arief").trim().slice(0, 300);
+
+  if (!topikRingkas && !pertanyaanTamu) {
+    return { ok: false, error: "Topik atau pertanyaan tamu tidak boleh kosong." };
+  }
+
+  const sheet = getOrCreateLearningLogSheet(spreadsheet);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const idCol = findColumnByAliases(headers, ["id", "id_log"]);
+  const timeCol = findColumnByAliases(headers, ["waktu_masuk", "waktu"]);
+  const nameCol = findColumnByAliases(headers, ["nama_tamu", "nama"]);
+  const phoneCol = findColumnByAliases(headers, ["no_wa", "nomor_wa", "no_hp"]);
+  const topicCol = findColumnByAliases(headers, ["topik_ringkas", "topik"]);
+  const questionCol = findColumnByAliases(headers, ["pertanyaan_tamu", "pertanyaan"]);
+  const replyCol = findColumnByAliases(headers, ["jawaban_sementara", "jawaban"]);
+  const statusCol = findColumnByAliases(headers, ["status"]);
+
+  const normalizedTopic = (topikRingkas || pertanyaanTamu).toLowerCase();
+  if (sheet.getLastRow() >= 2 && topicCol !== -1 && statusCol !== -1) {
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+    for (let i = values.length - 1; i >= 0; i -= 1) {
+      const existingTopic = String(values[i][topicCol] || "").trim().toLowerCase();
+      const existingStatus = String(values[i][statusCol] || "").trim().toLowerCase();
+      if (existingStatus.indexOf("menunggu") !== -1 && existingTopic === normalizedTopic) {
+        return {
+          ok: true,
+          deduplicated: true,
+          id: idCol === -1 ? "" : String(values[i][idCol] || "").trim(),
+          topik_ringkas: topikRingkas || pertanyaanTamu,
+          status: "Menunggu Jawaban Admin",
+        };
+      }
+    }
+  }
+
+  const targetRow = findLastPopulatedRow(sheet, [idCol, topicCol, questionCol]) + 1;
+  const generatedId = generatePrefixedId(sheet, idCol, "L");
+  const timestamp = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
+
+  if (idCol !== -1) sheet.getRange(targetRow, idCol + 1).setValue(generatedId);
+  if (timeCol !== -1) sheet.getRange(targetRow, timeCol + 1).setValue(timestamp);
+  if (nameCol !== -1 && namaTamu) sheet.getRange(targetRow, nameCol + 1).setValue(namaTamu);
+  if (phoneCol !== -1 && noWa) {
+    const phoneCell = sheet.getRange(targetRow, phoneCol + 1);
+    phoneCell.setNumberFormat("@");
+    phoneCell.setValue(noWa);
+  }
+  if (topicCol !== -1) sheet.getRange(targetRow, topicCol + 1).setValue(topikRingkas || pertanyaanTamu.slice(0, 80));
+  if (questionCol !== -1) sheet.getRange(targetRow, questionCol + 1).setValue(pertanyaanTamu || topikRingkas);
+  if (replyCol !== -1) sheet.getRange(targetRow, replyCol + 1).setValue(jawabanSementara);
+  if (statusCol !== -1) sheet.getRange(targetRow, statusCol + 1).setValue("Menunggu Jawaban Admin");
+
+  return {
+    ok: true,
+    deduplicated: false,
+    sheet: sheet.getName(),
+    row: targetRow,
+    id: generatedId,
+    topik_ringkas: topikRingkas || pertanyaanTamu.slice(0, 80),
+    pertanyaan_tamu: pertanyaanTamu || topikRingkas,
+    status: "Menunggu Jawaban Admin",
+  };
+}
+
+function mergeDistinctNotes(existingText, newText, maxLen) {
+  const limit = maxLen || 420;
+  const parts = [];
+  const seen = {};
+  const addChunk = (raw) => {
+    const chunks = String(raw || "").split(/\s*[;|]\s*/);
+    for (let i = 0; i < chunks.length; i += 1) {
+      const clean = chunks[i].trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen[key]) continue;
+      seen[key] = true;
+      parts.push(clean);
+    }
+  };
+  addChunk(existingText);
+  addChunk(newText);
+  let joined = parts.join("; ");
+  if (joined.length > limit) {
+    joined = joined.slice(joined.length - limit).replace(/^[^;]*;\s*/, "");
+  }
+  return joined;
+}
+
+function summarizeGuestBookingsForPhone(spreadsheet, normalizedPhone, fallbackName) {
+  const bookings = readBookings(spreadsheet, true);
+  const lowerName = String(fallbackName || "").trim().toLowerCase();
+  const matched = [];
+  for (let i = 0; i < bookings.length; i += 1) {
+    const item = bookings[i];
+    const phoneMatch = normalizedPhone && item.guestPhone && normalizePhoneCompare(item.guestPhone) === normalizedPhone;
+    const nameMatch = !phoneMatch && lowerName && item.guestName && item.guestName.toLowerCase() === lowerName;
+    if (phoneMatch || nameMatch) {
+      matched.push(item);
+    }
+  }
+  if (matched.length === 0) return { stay_count: 0, latest_stay: "" };
+  matched.sort((a, b) => String(b.checkIn || "").localeCompare(String(a.checkIn || "")));
+  const latest = matched[0];
+  return {
+    stay_count: matched.length,
+    latest_stay: latest.checkIn + " s.d. " + latest.checkOut,
+    booking_name: latest.guestName || "",
+  };
+}
+
+function readGuestMemoryByPhone(spreadsheet, rawPhone) {
+  const targetPhone = normalizePhoneCompare(rawPhone);
+  if (!targetPhone) return null;
+
+  let record = null;
+  const sheet = findSheetCaseInsensitive(spreadsheet, GUEST_MEMORY_SHEET_NAME);
+  if (sheet && sheet.getLastRow() >= 2) {
+    const values = sheet.getDataRange().getValues();
+    const headers = values[0];
+    const phoneCol = findColumnByAliases(headers, ["no_wa", "nomor_wa", "no_hp", "whatsapp"]);
+    const nameCol = findColumnByAliases(headers, ["nama_tamu", "nama", "tamu"]);
+    const lastChatCol = findColumnByAliases(headers, ["terakhir_chat", "terakhir_kontak", "waktu"]);
+    const prefCol = findColumnByAliases(headers, ["ringkasan_preferensi", "preferensi", "catatan_tamu"]);
+    const historyCol = findColumnByAliases(headers, ["riwayat_inap", "riwayat"]);
+    const adminNoteCol = findColumnByAliases(headers, ["catatan_admin", "catatan"]);
+
+    if (phoneCol !== -1) {
+      for (let i = 1; i < values.length; i += 1) {
+        if (normalizePhoneCompare(values[i][phoneCol]) === targetPhone) {
+          record = {
+            no_wa: String(values[i][phoneCol] || "").trim(),
+            nama_tamu: nameCol === -1 ? "" : String(values[i][nameCol] || "").trim(),
+            terakhir_chat: lastChatCol === -1 ? "" : formatCellDate(values[i][lastChatCol]),
+            ringkasan_preferensi: prefCol === -1 ? "" : String(values[i][prefCol] || "").trim(),
+            riwayat_inap: historyCol === -1 ? "" : String(values[i][historyCol] || "").trim(),
+            catatan_admin: adminNoteCol === -1 ? "" : String(values[i][adminNoteCol] || "").trim(),
+          };
+          break;
+        }
+      }
+    }
+  }
+
+  const bookingSummary = summarizeGuestBookingsForPhone(
+    spreadsheet,
+    targetPhone,
+    record ? record.nama_tamu : "",
+  );
+  if (!record && bookingSummary.stay_count === 0) {
+    return null;
+  }
+
+  return {
+    no_wa: (record && record.no_wa) || String(rawPhone || "").trim(),
+    nama_tamu: (record && record.nama_tamu) || bookingSummary.booking_name || "",
+    terakhir_chat: (record && record.terakhir_chat) || "",
+    ringkasan_preferensi: (record && record.ringkasan_preferensi) || "",
+    riwayat_inap: (record && record.riwayat_inap) || "",
+    catatan_admin: (record && record.catatan_admin) || "",
+    stay_count: bookingSummary.stay_count,
+    latest_stay: bookingSummary.latest_stay || "",
+  };
+}
+
+function upsertGuestMemory(spreadsheet, payload) {
+  const rawPhone = String(payload.no_wa || "").trim();
+  const normalizedPhone = normalizePhoneCompare(rawPhone);
+  if (!normalizedPhone) {
+    return { ok: false, error: "Nomor WhatsApp tamu wajib diisi untuk memori tamu." };
+  }
+
+  const namaTamu = String(payload.nama_tamu || "").trim().slice(0, 100);
+  const ringkasanPreferensi = String(payload.ringkasan_preferensi || "").trim().slice(0, 350);
+  const riwayatInap = String(payload.riwayat_inap || "").trim().slice(0, 350);
+  const isAdmin = Boolean(payload.is_admin);
+  const catatanAdmin = isAdmin ? String(payload.catatan_admin || "").trim().slice(0, 350) : "";
+
+  const sheet = getOrCreateGuestMemorySheet(spreadsheet);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const phoneCol = findColumnByAliases(headers, ["no_wa", "nomor_wa", "no_hp", "whatsapp"]);
+  const nameCol = findColumnByAliases(headers, ["nama_tamu", "nama", "tamu"]);
+  const lastChatCol = findColumnByAliases(headers, ["terakhir_chat", "terakhir_kontak", "waktu"]);
+  const prefCol = findColumnByAliases(headers, ["ringkasan_preferensi", "preferensi", "catatan_tamu"]);
+  const historyCol = findColumnByAliases(headers, ["riwayat_inap", "riwayat"]);
+  const adminNoteCol = findColumnByAliases(headers, ["catatan_admin", "catatan"]);
+
+  const timestamp = Utilities.formatDate(new Date(), "Asia/Pontianak", "dd/MM/yyyy HH:mm:ss");
+
+  if (sheet.getLastRow() >= 2 && phoneCol !== -1) {
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+    for (let i = 0; i < values.length; i += 1) {
+      if (normalizePhoneCompare(values[i][phoneCol]) === normalizedPhone) {
+        const targetRow = i + 2;
+        const existingName = nameCol === -1 ? "" : String(values[i][nameCol] || "").trim();
+        const existingPref = prefCol === -1 ? "" : String(values[i][prefCol] || "").trim();
+        const existingHist = historyCol === -1 ? "" : String(values[i][historyCol] || "").trim();
+        const existingAdmin = adminNoteCol === -1 ? "" : String(values[i][adminNoteCol] || "").trim();
+
+        const finalName = namaTamu || existingName;
+        const finalPref = ringkasanPreferensi ? mergeDistinctNotes(existingPref, ringkasanPreferensi, 420) : existingPref;
+        const finalHist = riwayatInap ? mergeDistinctNotes(existingHist, riwayatInap, 420) : existingHist;
+        const finalAdmin = catatanAdmin ? mergeDistinctNotes(existingAdmin, catatanAdmin, 420) : existingAdmin;
+
+        if (nameCol !== -1 && finalName) sheet.getRange(targetRow, nameCol + 1).setValue(finalName);
+        if (lastChatCol !== -1) sheet.getRange(targetRow, lastChatCol + 1).setValue(timestamp);
+        if (prefCol !== -1 && finalPref) sheet.getRange(targetRow, prefCol + 1).setValue(finalPref);
+        if (historyCol !== -1 && finalHist) sheet.getRange(targetRow, historyCol + 1).setValue(finalHist);
+        if (adminNoteCol !== -1 && isAdmin && finalAdmin) sheet.getRange(targetRow, adminNoteCol + 1).setValue(finalAdmin);
+
+        return {
+          ok: true,
+          updated: true,
+          row: targetRow,
+          no_wa: rawPhone,
+          nama_tamu: finalName,
+          ringkasan_preferensi: finalPref,
+          riwayat_inap: finalHist,
+          catatan_admin: finalAdmin,
+        };
+      }
+    }
+  }
+
+  const targetRow = findLastPopulatedRow(sheet, [phoneCol, nameCol]) + 1;
+  if (phoneCol !== -1) {
+    const phoneCell = sheet.getRange(targetRow, phoneCol + 1);
+    phoneCell.setNumberFormat("@");
+    phoneCell.setValue(rawPhone);
+  }
+  if (nameCol !== -1 && namaTamu) sheet.getRange(targetRow, nameCol + 1).setValue(namaTamu);
+  if (lastChatCol !== -1) sheet.getRange(targetRow, lastChatCol + 1).setValue(timestamp);
+  if (prefCol !== -1 && ringkasanPreferensi) sheet.getRange(targetRow, prefCol + 1).setValue(ringkasanPreferensi);
+  if (historyCol !== -1 && riwayatInap) sheet.getRange(targetRow, historyCol + 1).setValue(riwayatInap);
+  if (adminNoteCol !== -1 && isAdmin && catatanAdmin) sheet.getRange(targetRow, adminNoteCol + 1).setValue(catatanAdmin);
+
+  return {
+    ok: true,
+    updated: false,
+    row: targetRow,
+    no_wa: rawPhone,
+    nama_tamu: namaTamu,
+    ringkasan_preferensi: ringkasanPreferensi,
+    riwayat_inap: riwayatInap,
+    catatan_admin: catatanAdmin,
+  };
+}
+
 function doGet(e) {
   const secret = e && e.parameter ? e.parameter.secret : "";
   if (!isAuthorized(secret)) {
@@ -1824,12 +2403,32 @@ function doGet(e) {
 
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const guestPhoneOnly = String((e && e.parameter && e.parameter.guest_phone) || "").trim();
+    if (guestPhoneOnly && !(e && e.parameter && e.parameter.include_guests === "1") && !(e && e.parameter && e.parameter.include_memory === "1")) {
+      return jsonResponse({
+        ok: true,
+        guest_memory: readGuestMemoryByPhone(spreadsheet, guestPhoneOnly),
+      });
+    }
+
     const includeGuests = Boolean(e && e.parameter && e.parameter.include_guests === "1");
     const responsePayload = {
       ok: true,
       bookings: readBookings(spreadsheet, includeGuests),
       info: readBotInfo(spreadsheet),
+      memories: readHaifaMemories(spreadsheet, ""),
     };
+    if (e && e.parameter && e.parameter.include_memory === "1") {
+      responsePayload.memories = readHaifaMemories(spreadsheet, e.parameter.keyword || "");
+      responsePayload.learning_logs = readLearningLogs(spreadsheet, false);
+      const guestMemSheet = findSheetCaseInsensitive(spreadsheet, GUEST_MEMORY_SHEET_NAME);
+      responsePayload.guest_memories_count = guestMemSheet && guestMemSheet.getLastRow() >= 2
+        ? guestMemSheet.getLastRow() - 1
+        : 0;
+    }
+    if (guestPhoneOnly) {
+      responsePayload.guest_memory = readGuestMemoryByPhone(spreadsheet, guestPhoneOnly);
+    }
     if (e && e.parameter && e.parameter.include_pending === "1") {
       responsePayload.pending = readPendingBookings(spreadsheet);
     }
@@ -1941,6 +2540,42 @@ function doPost(e) {
     try {
       const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
       return jsonResponse(recordFeedbackInSheet(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "save_memory") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(saveHaifaMemory(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "delete_memory") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(deleteHaifaMemory(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "record_learning_question") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(recordLearningQuestion(spreadsheet, payload));
+    } catch (error) {
+      return jsonResponse({ ok: false, error: String(error) });
+    }
+  }
+
+  if (payload.action === "upsert_guest_memory") {
+    try {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonResponse(upsertGuestMemory(spreadsheet, payload));
     } catch (error) {
       return jsonResponse({ ok: false, error: String(error) });
     }
