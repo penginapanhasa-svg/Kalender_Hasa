@@ -1411,7 +1411,7 @@ initMascotAssistant();
 function initWelcomeModal() {
   const modal = document.querySelector("#welcome-modal");
   const avatarContainer = document.querySelector("#welcome-modal-avatar");
-  const okButton = document.querySelector("#welcome-modal-ok");
+  const firstChoice = modal ? modal.querySelector(".welcome-choice-button") : null;
   if (!modal) return false;
 
   const initialHash = (window.location.hash || "").trim();
@@ -1475,7 +1475,7 @@ function initWelcomeModal() {
 
   modal.hidden = false;
   document.body.style.overflow = "hidden";
-  if (okButton) okButton.focus();
+  if (firstChoice) firstChoice.focus();
   return true;
 }
 
