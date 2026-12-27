@@ -2504,10 +2504,10 @@ h1 {
   justify-content: center;
   margin-top: 6px;
   padding: 6px 12px;
-  border: 1.5px solid #2a4321;
+  border: 1.5px solid #991b1b;
   border-radius: 11px;
-  background: linear-gradient(135deg, #335029 0%, #47683a 100%);
-  box-shadow: 0 8px 20px rgba(51, 80, 41, 0.3);
+  background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.32);
   color: #ffffff;
   font-size: 11.5px;
   font-weight: 800;
@@ -2524,9 +2524,9 @@ h1 {
   left: 50%;
   width: 10px;
   height: 10px;
-  border-top: 1.5px solid #2a4321;
-  border-left: 1.5px solid #2a4321;
-  background: #3b5930;
+  border-top: 1.5px solid #991b1b;
+  border-left: 1.5px solid #991b1b;
+  background: #c81e1e;
   transform: translateX(-50%) rotate(45deg);
 }
 
@@ -2717,12 +2717,12 @@ h1 {
   0%, 100% {
     opacity: 1;
     transform: translateY(0);
-    box-shadow: 0 8px 20px rgba(51, 80, 41, 0.3), 0 0 0 0 rgba(71, 104, 58, 0.55);
+    box-shadow: 0 8px 20px rgba(220, 38, 38, 0.32), 0 0 0 0 rgba(220, 38, 38, 0.58);
   }
   50% {
     opacity: 0.62;
     transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(51, 80, 41, 0.42), 0 0 0 6px rgba(71, 104, 58, 0);
+    box-shadow: 0 10px 24px rgba(220, 38, 38, 0.44), 0 0 0 6px rgba(220, 38, 38, 0);
   }
 }
 
