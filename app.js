@@ -34,6 +34,10 @@ const elements = {
   calendarFrame: document.querySelector(".calendar-frame"),
   calendarGuideTooltip: document.querySelector("#calendar-guide-tooltip"),
   calendarGuideText: document.querySelector("#calendar-guide-text"),
+  calendarGuidePicked: document.querySelector("#calendar-guide-picked"),
+  calendarGuidePickerLabel: document.querySelector("#calendar-guide-picker-label"),
+  calendarGuideDateInput: document.querySelector("#calendar-guide-date-input"),
+  previousMonthButton: document.querySelector("#previous-month"),
   calendarHelp: document.querySelector("#calendar-help"),
   calendarResetDates: document.querySelector("#calendar-reset-dates"),
   locationMap: document.querySelector("#location-map"),
@@ -220,8 +224,29 @@ function updateCalendarGuideTooltip() {
 
   if (nextMode === "checkout") {
     elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Sekarang pilih <em>tanggal keluar</em> di kalender ya 👇";
+    if (elements.calendarGuidePicked) {
+      elements.calendarGuidePicked.textContent = `Masuk: ${formatBookingDate(checkInValue)}`;
+      elements.calendarGuidePicked.hidden = false;
+    }
+    if (elements.calendarGuidePickerLabel) {
+      elements.calendarGuidePickerLabel.textContent = "Tgl keluar";
+    }
+    if (elements.calendarGuideDateInput) {
+      elements.calendarGuideDateInput.min = addDaysToDateKey(checkInValue, 1);
+      elements.calendarGuideDateInput.value = "";
+    }
   } else {
     elements.calendarGuideText.innerHTML = "<strong>Haifa:</strong> Pilih <em>tanggal masuk</em> di kalender di bawah ya 👇";
+    if (elements.calendarGuidePicked) {
+      elements.calendarGuidePicked.hidden = true;
+    }
+    if (elements.calendarGuidePickerLabel) {
+      elements.calendarGuidePickerLabel.textContent = "Tgl masuk";
+    }
+    if (elements.calendarGuideDateInput) {
+      elements.calendarGuideDateInput.min = dateKey(new Date());
+      elements.calendarGuideDateInput.value = checkInValue || "";
+    }
   }
 
   if (changed) {
@@ -589,18 +614,29 @@ function showMonth(year, month) {
 }
 
 function renderCalendar() {
+  const now = new Date();
+  const minMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (visibleMonth < minMonthStart) {
+    visibleMonth = minMonthStart;
+  }
   const year = visibleMonth.getFullYear();
   const month = visibleMonth.getMonth();
+  if (elements.previousMonthButton) {
+    elements.previousMonthButton.disabled = (
+      year < now.getFullYear()
+      || (year === now.getFullYear() && month <= now.getMonth())
+    );
+  }
   const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const todayKey = dateKey(new Date());
+  const todayKey = dateKey(now);
   const dataByDate = getRecordMap();
   const cells = [];
 
   elements.monthLabel.textContent = monthFormatter.format(visibleMonth);
 
   for (let index = 0; index < firstDayOffset; index += 1) {
-    cells.push('<div class="calendar-day empty" aria-hidden="true"></div>');
+    cells.push({ isEmpty: true, html: '<div class="calendar-day empty" aria-hidden="true"></div>' });
   }
 
   const checkInValue = elements.bookingCheckIn.value;
@@ -611,7 +647,7 @@ function renderCalendar() {
     const date = new Date(year, month, day);
     const key = dateKey(date);
     if (key < todayKey) {
-      cells.push('<div class="calendar-day empty" aria-hidden="true"></div>');
+      cells.push({ isEmpty: true, html: '<div class="calendar-day empty" aria-hidden="true"></div>' });
       continue;
     }
 
@@ -661,16 +697,27 @@ function renderCalendar() {
       ? `${fullDateFormatter.format(date)}: ${availabilityLabel}${checkoutTitle ? `, ${checkoutTitle}` : ""}`
       : `${fullDateFormatter.format(date)}: tidak ada data`;
 
-    cells.push(
-      `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${isRangeStart || isRangeEnd || key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span>${topBadges}</span>${summary}</button>`,
-    );
+    cells.push({
+      isEmpty: false,
+      html: `<button class="${classes.join(" ")}" type="button" data-date="${key}" aria-label="${label}" aria-pressed="${isRangeStart || isRangeEnd || key === selectedDateKey}"><span class="day-header"><span class="day-number">${day}</span>${topBadges}</span>${summary}</button>`,
+    });
   }
 
   while (cells.length % 7 !== 0) {
-    cells.push('<div class="calendar-day empty" aria-hidden="true"></div>');
+    cells.push({ isEmpty: true, html: '<div class="calendar-day empty" aria-hidden="true"></div>' });
   }
 
-  elements.calendarGrid.innerHTML = cells.join("");
+  const visibleCellsHtml = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    const week = cells.slice(i, i + 7);
+    if (week.some((cell) => !cell.isEmpty)) {
+      week.forEach((cell) => visibleCellsHtml.push(cell.html));
+    }
+  }
+
+  elements.calendarGrid.innerHTML = visibleCellsHtml.length > 0
+    ? visibleCellsHtml.join("")
+    : '<div class="calendar-empty-month">Semua tanggal pada bulan ini sudah berlalu.</div>';
   elements.calendarGrid.querySelectorAll("button[data-date]").forEach((button) => {
     button.addEventListener("click", () => {
       const clickedDate = button.dataset.date;
@@ -1007,6 +1054,26 @@ elements.bookingCheckIn.addEventListener("input", handleCheckInUpdate);
 elements.bookingCheckIn.addEventListener("change", handleCheckInUpdate);
 elements.bookingCheckOut.addEventListener("input", handleCheckOutUpdate);
 elements.bookingCheckOut.addEventListener("change", handleCheckOutUpdate);
+if (elements.calendarGuideDateInput) {
+  elements.calendarGuideDateInput.addEventListener("change", () => {
+    const picked = String(elements.calendarGuideDateInput.value || "").trim();
+    if (!picked) return;
+    if (calendarSelectionStage === "checkout" && elements.bookingCheckIn.value) {
+      if (picked > elements.bookingCheckIn.value) {
+        elements.bookingCheckOut.value = picked;
+        handleCheckOutUpdate();
+      }
+    } else {
+      elements.bookingCheckIn.value = picked;
+      elements.bookingCheckOut.value = addDaysToDateKey(picked, 1);
+      const pickedDate = new Date(`${picked}T12:00:00`);
+      if (!Number.isNaN(pickedDate.getTime())) {
+        visibleMonth = new Date(pickedDate.getFullYear(), pickedDate.getMonth(), 1);
+      }
+      handleCheckInUpdate();
+    }
+  });
+}
 elements.bookingRoomCount.addEventListener("input", handleRoomCountUpdate);
 elements.bookingRoomCount.addEventListener("change", handleRoomCountUpdate);
 if (elements.roomGuideTooltip) {

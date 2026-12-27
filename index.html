@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=57" />
+    <link rel="stylesheet" href="./styles.css?v=58" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=58" defer></script>
+    <script src="./app.js?v=59" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -184,10 +184,19 @@
                 </div>
               </div>
               <div class="calendar-guide-tooltip is-step-checkin" id="calendar-guide-tooltip" role="status" aria-live="polite">
-                <span class="room-guide-avatar" aria-hidden="true">H</span>
-                <span class="calendar-guide-text" id="calendar-guide-text">
-                  <strong>Haifa:</strong> Pilih <em>tanggal masuk</em> di kalender di bawah ya 👇
-                </span>
+                <div class="calendar-guide-main">
+                  <span class="room-guide-avatar" aria-hidden="true">H</span>
+                  <span class="calendar-guide-text" id="calendar-guide-text">
+                    <strong>Haifa:</strong> Pilih <em>tanggal masuk</em> di kalender di bawah ya 👇
+                  </span>
+                </div>
+                <div class="calendar-guide-date-row">
+                  <span class="calendar-guide-picked" id="calendar-guide-picked" hidden></span>
+                  <label class="calendar-guide-picker" for="calendar-guide-date-input">
+                    <span id="calendar-guide-picker-label">Tgl masuk</span>
+                    <input id="calendar-guide-date-input" type="date" aria-label="Pilih tanggal langsung" />
+                  </label>
+                </div>
               </div>
               <div class="calendar-frame">
                 <div class="weekday-row" aria-hidden="true">
