@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=55" />
+    <link rel="stylesheet" href="./styles.css?v=56" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=56" defer></script>
+    <script src="./app.js?v=57" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -209,16 +209,20 @@
                     <input id="booking-check-out" type="date" />
                     <small class="booking-date-preview" id="booking-check-out-preview">Pilih tanggal check-out</small>
                   </label>
-                  <label class="booking-field" id="booking-room-field" for="booking-room-count">
+                  <div class="booking-field" id="booking-room-field">
                     <span class="room-guide-tooltip" id="room-guide-tooltip" role="status" aria-live="polite" hidden>
                       <span class="room-guide-avatar" aria-hidden="true">H</span>
                       <span class="room-guide-text">
-                        <strong>Haifa:</strong> Tanggal sudah dipilih! Isi <em>jumlah kamar</em> di sini ya 👇
+                        <strong>Haifa:</strong> Tanggal sudah dipilih! Ketuk <em>1 kamar</em> atau <em>2 kamar</em> di sini ya 👇
                       </span>
                     </span>
-                    <span class="booking-room-label">Jumlah kamar</span>
-                    <select id="booking-room-count">
-                      <option value="1">1 kamar</option>
+                    <span class="booking-room-label" id="booking-room-label">Jumlah kamar</span>
+                    <div class="room-count-options" id="room-count-options" role="group" aria-labelledby="booking-room-label">
+                      <button class="room-count-option is-active" type="button" data-room-count="1" aria-pressed="true">1 kamar</button>
+                      <button class="room-count-option" type="button" data-room-count="2" aria-pressed="false">2 kamar</button>
+                    </div>
+                    <select id="booking-room-count" class="sr-only" aria-hidden="true" tabindex="-1">
+                      <option value="1" selected>1 kamar</option>
                       <option value="2">2 kamar</option>
                     </select>
                     <small class="booking-field-note">
@@ -229,7 +233,7 @@
                         rel="noopener noreferrer"
                       >hubungi Haifa</a>.
                     </small>
-                  </label>
+                  </div>
                 </div>
                 <div class="booking-result" aria-live="polite">
                   <p class="booking-status" id="booking-status">Ketuk tanggal di kalender atau masukkan tanggal untuk melihat harga dan ketersediaan.</p>

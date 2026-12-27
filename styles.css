@@ -1005,9 +1005,58 @@ h1 {
   animation: roomPromptBlink 1.15s ease-in-out infinite;
 }
 
-.is-room-attention select {
+.is-room-attention select,
+.is-room-attention .room-count-options {
   border-color: var(--available-dot);
-  box-shadow: 0 0 0 3px rgba(38, 159, 97, 0.18);
+  box-shadow: 0 0 0 3px rgba(38, 159, 97, 0.2);
+}
+
+.room-count-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  background: #fbfcf9;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.room-count-option {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+
+.room-count-option:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.room-count-option:active {
+  transform: scale(0.97);
+}
+
+.room-count-option.is-active {
+  border-color: var(--available-border);
+  background: var(--available-bg);
+  color: var(--available-text);
+  box-shadow: 0 2px 8px rgba(28, 98, 63, 0.12);
+}
+
+.room-count-option:focus-visible {
+  outline: 2px solid var(--olive);
+  outline-offset: 2px;
 }
 
 .room-guide-tooltip {
@@ -1896,6 +1945,7 @@ h1 {
   .room-guide-tooltip { position: relative; right: auto; bottom: auto; left: auto; margin-bottom: 4px; font-size: 12.5px; }
   .booking-field { font-size: 13px; gap: 6px; }
   .booking-field input, .booking-field select { height: 48px; padding: 0 12px; font-size: 16px; }
+  .room-count-option { min-height: 42px; font-size: 15px; }
   .booking-result { padding: 15px 14px; }
   .booking-total { align-items: flex-start; flex-direction: column; gap: 4px; }
   .booking-total strong { font-size: 24px; }

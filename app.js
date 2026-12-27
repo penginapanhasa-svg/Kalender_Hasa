@@ -19,6 +19,7 @@ const elements = {
   bookingCheckInPreview: document.querySelector("#booking-check-in-preview"),
   bookingCheckOutPreview: document.querySelector("#booking-check-out-preview"),
   bookingRoomCount: document.querySelector("#booking-room-count"),
+  roomCountOptions: Array.from(document.querySelectorAll("#room-count-options [data-room-count]")),
   bookingRoomField: document.querySelector("#booking-room-field"),
   roomGuideTooltip: document.querySelector("#room-guide-tooltip"),
   bookingStatus: document.querySelector("#booking-status"),
@@ -247,11 +248,14 @@ function guideUserToRoomCount({ scroll = true } = {}) {
   if (roomGuideFocusTimer) window.clearTimeout(roomGuideFocusTimer);
   elements.bookingRoomField.scrollIntoView({ behavior: "smooth", block: "center" });
   roomGuideFocusTimer = window.setTimeout(() => {
-    if (elements.bookingRoomCount && typeof elements.bookingRoomCount.focus === "function") {
+    const activeRoomButton = elements.roomCountOptions.find((btn) => btn.classList.contains("is-active"))
+      || elements.roomCountOptions[0]
+      || elements.bookingRoomCount;
+    if (activeRoomButton && typeof activeRoomButton.focus === "function") {
       try {
-        elements.bookingRoomCount.focus({ preventScroll: true });
+        activeRoomButton.focus({ preventScroll: true });
       } catch {
-        elements.bookingRoomCount.focus();
+        activeRoomButton.focus();
       }
     }
   }, 360);
@@ -929,40 +933,50 @@ function handleCheckOutUpdate() {
     guideUserToRoomCount({ scroll: true });
   }
 }
+function syncRoomCountButtons() {
+  const current = String(elements.bookingRoomCount ? elements.bookingRoomCount.value : "1");
+  elements.roomCountOptions.forEach((btn) => {
+    const isActive = btn.getAttribute("data-room-count") === current;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  });
+}
+
 function handleRoomCountUpdate() {
   if (roomBlurTimer) window.clearTimeout(roomBlurTimer);
+  syncRoomCountButtons();
   dismissRoomGuide();
   renderBookingQuote();
   if (!elements.bookingWhatsApp.hidden) {
     guideUserToWhatsApp();
   }
 }
+
+elements.roomCountOptions.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const chosenValue = String(btn.getAttribute("data-room-count") || "1");
+    if (elements.bookingRoomCount) {
+      elements.bookingRoomCount.value = chosenValue;
+    }
+    handleRoomCountUpdate();
+  });
+});
+
 elements.bookingCheckIn.addEventListener("input", handleCheckInUpdate);
 elements.bookingCheckIn.addEventListener("change", handleCheckInUpdate);
 elements.bookingCheckOut.addEventListener("input", handleCheckOutUpdate);
 elements.bookingCheckOut.addEventListener("change", handleCheckOutUpdate);
-elements.bookingRoomCount.addEventListener("pointerdown", () => {
-  if (roomGuideActive) roomSelectTouched = true;
-});
-elements.bookingRoomCount.addEventListener("keydown", () => {
-  if (roomGuideActive) roomSelectTouched = true;
-});
-elements.bookingRoomCount.addEventListener("blur", () => {
-  if (!roomGuideActive || !roomSelectTouched) return;
-  if (roomBlurTimer) window.clearTimeout(roomBlurTimer);
-  roomBlurTimer = window.setTimeout(() => {
-    if (roomGuideActive) handleRoomCountUpdate();
-  }, 140);
-});
 elements.bookingRoomCount.addEventListener("input", handleRoomCountUpdate);
 elements.bookingRoomCount.addEventListener("change", handleRoomCountUpdate);
 if (elements.roomGuideTooltip) {
   elements.roomGuideTooltip.addEventListener("click", (event) => {
     event.preventDefault();
-    if (roomGuideActive) roomSelectTouched = true;
-    if (elements.bookingRoomCount) elements.bookingRoomCount.focus();
+    const activeBtn = elements.roomCountOptions.find((btn) => btn.classList.contains("is-active"))
+      || elements.roomCountOptions[0];
+    if (activeBtn) activeBtn.focus();
   });
 }
+syncRoomCountButtons();
 elements.bookingWhatsApp.addEventListener("click", () => {
   dismissRoomGuide();
   setWhatsAppGuide(false);
