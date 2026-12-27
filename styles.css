@@ -2391,7 +2391,7 @@ h1 {
 .mascot-ping {
   position: absolute;
   top: 6px;
-  right: 26px;
+  left: calc(50% + 18px);
   width: 11px;
   height: 11px;
   border: 2px solid #fff;
@@ -2412,24 +2412,45 @@ h1 {
 }
 
 .mascot-cta-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 10px;
-  border: 1px solid var(--olive-border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 6px 16px rgba(31, 45, 33, 0.14);
-  color: var(--olive-deep);
-  font-size: 11px;
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 1.5px solid #2a4321;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #335029 0%, #47683a 100%);
+  box-shadow: 0 8px 20px rgba(51, 80, 41, 0.3);
+  color: #ffffff;
+  font-size: 11.5px;
   font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
+  animation: mascotTooltipBlink 1.25s ease-in-out infinite;
   transition: opacity .18s ease, transform .18s ease;
+}
+
+.mascot-cta-pill::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-top: 1.5px solid #2a4321;
+  border-left: 1.5px solid #2a4321;
+  background: #3b5930;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.mascot-avatar-button:hover .mascot-cta-pill {
+  animation-play-state: paused;
 }
 
 .mascot-widget.is-open .mascot-cta-pill {
   opacity: 0;
+  animation: none;
   pointer-events: none;
   transform: translateY(4px);
 }
@@ -2606,6 +2627,19 @@ h1 {
   100% { transform: translateY(0) scale(1); }
 }
 
+@keyframes mascotTooltipBlink {
+  0%, 100% {
+    opacity: 1;
+    transform: translateY(0);
+    box-shadow: 0 8px 20px rgba(51, 80, 41, 0.3), 0 0 0 0 rgba(71, 104, 58, 0.55);
+  }
+  50% {
+    opacity: 0.62;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(51, 80, 41, 0.42), 0 0 0 6px rgba(71, 104, 58, 0);
+  }
+}
+
 @media (max-width: 600px) {
   .main-content { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
   .mascot-widget { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
@@ -2613,8 +2647,8 @@ h1 {
   .mascot-close { min-height: 30px; padding: 0 10px; font-size: 11.5px; }
   .mascot-message { font-size: 12px; line-height: 1.45; }
   .mascot-svg { width: 58px; height: 64px; }
-  .mascot-ping { top: 4px; right: 24px; }
-  .mascot-cta-pill { padding: 3.5px 9px; font-size: 10px; }
+  .mascot-ping { top: 4px; left: calc(50% + 12px); }
+  .mascot-cta-pill { margin-top: 5px; padding: 5px 10px; font-size: 10.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2626,7 +2660,8 @@ h1 {
   .mascot-eyes,
   .mascot-ahoge,
   .mascot-sparkle,
-  .mascot-ping {
+  .mascot-ping,
+  .mascot-cta-pill {
     animation: none;
   }
 }
