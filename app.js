@@ -1166,46 +1166,46 @@ function buildCalendarStatusCanvas() {
   ctx.fillStyle = glowBottom;
   ctx.fillRect(0, 0, W, H);
 
-  // Compute balanced vertical stack so 1..6 weeks always look clean in 9:16 Status WA
-  const headerH = 236;
+  // Compute balanced vertical stack strictly inside HP WhatsApp Status safe zone
+  // (keeps >=185px clear at top & bottom for WA Status bars, >=68px clear on left & right)
+  const headerH = 196;
   const monthBarH = 104;
-  const weekdayH = 72;
-  const rowH = weekCount <= 2 ? 186 : Math.min(164, Math.floor(810 / weekCount));
+  const weekdayH = 66;
+  const rowH = weekCount <= 2 ? 172 : Math.min(156, Math.floor(760 / weekCount));
   const calH = weekdayH + weekCount * rowH;
-  const infoH = 204;
-  const footerH = 250;
-  const totalStackH = headerH + 34 + monthBarH + 26 + calH + 30 + infoH + 28 + footerH;
-  const startY = Math.max(48, Math.round((H - totalStackH) / 2));
+  const footerH = 248;
+  const totalStackH = headerH + 28 + monthBarH + 22 + calH + 28 + footerH;
+  const startY = Math.max(180, Math.round((H - totalStackH) / 2));
 
-  const padX = 48;
+  const padX = 68;
   const cardW = W - padX * 2;
   let y = startY;
 
-  // 1. Top Brand Header Card
+  // 1. Top Brand Header Card (compact HP-friendly)
   const headerGrad = ctx.createLinearGradient(padX, y, padX + cardW, y + headerH);
   headerGrad.addColorStop(0, "#2d4924");
   headerGrad.addColorStop(1, "#496c3c");
   ctx.save();
   ctx.shadowColor = "rgba(31, 45, 33, 0.16)";
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 12;
-  drawRoundedRectPath(ctx, padX, y, cardW, headerH, 34);
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 10;
+  drawRoundedRectPath(ctx, padX, y, cardW, headerH, 30);
   ctx.fillStyle = headerGrad;
   ctx.fill();
   ctx.restore();
 
   // Logo badge inside header
-  const logoBoxSize = 152;
-  const logoBoxX = padX + 38;
+  const logoBoxSize = 128;
+  const logoBoxX = padX + 32;
   const logoBoxY = y + Math.round((headerH - logoBoxSize) / 2);
-  drawRoundedRectPath(ctx, logoBoxX, logoBoxY, logoBoxSize, logoBoxSize, 28);
+  drawRoundedRectPath(ctx, logoBoxX, logoBoxY, logoBoxSize, logoBoxSize, 24);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
 
   const brandLogoImg = document.querySelector(".brand-logo");
   if (brandLogoImg && brandLogoImg.complete && brandLogoImg.naturalWidth > 0) {
     try {
-      const innerPad = 14;
+      const innerPad = 12;
       const maxDim = logoBoxSize - innerPad * 2;
       const ratio = Math.min(maxDim / brandLogoImg.naturalWidth, maxDim / brandLogoImg.naturalHeight);
       const dw = brandLogoImg.naturalWidth * ratio;
@@ -1219,54 +1219,54 @@ function buildCalendarStatusCanvas() {
       );
     } catch {
       ctx.fillStyle = "#335029";
-      ctx.font = `800 72px ${FONT}`;
+      ctx.font = `800 62px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("H", logoBoxX + logoBoxSize / 2, logoBoxY + logoBoxSize / 2 + 4);
+      ctx.fillText("H", logoBoxX + logoBoxSize / 2, logoBoxY + logoBoxSize / 2 + 3);
     }
   } else {
     ctx.fillStyle = "#335029";
-    ctx.font = `800 72px ${FONT}`;
+    ctx.font = `800 62px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("H", logoBoxX + logoBoxSize / 2, logoBoxY + logoBoxSize / 2 + 4);
+    ctx.fillText("H", logoBoxX + logoBoxSize / 2, logoBoxY + logoBoxSize / 2 + 3);
   }
 
-  // Header text
-  const textX = logoBoxX + logoBoxSize + 34;
-  drawRoundedRectPath(ctx, textX, y + 40, 392, 42, 999);
+  // Header text (without Grand Mall & without price)
+  const textX = logoBoxX + logoBoxSize + 30;
+  drawRoundedRectPath(ctx, textX, y + 30, 370, 38, 999);
   ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
   ctx.fill();
   ctx.fillStyle = "#e7f6ee";
-  ctx.font = `800 18px ${FONT}`;
+  ctx.font = `800 17px ${FONT}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("UPDATE KETERSEDIAAN KAMAR", textX + 22, y + 62);
+  ctx.fillText("UPDATE KETERSEDIAAN KAMAR", textX + 20, y + 50);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = `800 48px ${FONT}`;
-  ctx.fillText("Penginapan Hasa", textX, y + 124);
+  ctx.font = `800 44px ${FONT}`;
+  ctx.fillText("Penginapan Hasa", textX, y + 104);
 
   ctx.fillStyle = "#dcebd6";
-  ctx.font = `600 25px ${FONT}`;
-  ctx.fillText("Singkawang · Dekat Singkawang Grand Mall", textX, y + 178);
+  ctx.font = `600 23px ${FONT}`;
+  ctx.fillText("Singkawang · Kamar AC · Parkir Luas · KM Dalam", textX, y + 152);
 
-  y += headerH + 34;
+  y += headerH + 28;
 
   // 2. Month Banner & Legend Row
   ctx.fillStyle = "#1f2d21";
-  ctx.font = `800 50px ${FONT}`;
+  ctx.font = `800 46px ${FONT}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText(monthTitle, padX + 4, y + 4);
 
   ctx.fillStyle = "#657468";
-  ctx.font = `600 22px ${FONT}`;
-  ctx.fillText(`Diperbarui ${updatedTimeText} WIB`, padX + 4, y + 66);
+  ctx.font = `600 21px ${FONT}`;
+  ctx.fillText(`Diperbarui ${updatedTimeText} WIB`, padX + 4, y + 62);
 
   // Legend pills on the right
   const drawLegendPill = (px, py, pw, label, bg, border, dotColor, textColor) => {
-    drawRoundedRectPath(ctx, px, py, pw, 52, 999);
+    drawRoundedRectPath(ctx, px, py, pw, 48, 999);
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.lineWidth = 2;
@@ -1274,33 +1274,33 @@ function buildCalendarStatusCanvas() {
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(px + 28, py + 26, 8, 0, Math.PI * 2);
+    ctx.arc(px + 25, py + 24, 7.5, 0, Math.PI * 2);
     ctx.fillStyle = dotColor;
     ctx.fill();
 
     ctx.fillStyle = textColor;
-    ctx.font = `800 23px ${FONT}`;
+    ctx.font = `800 21.5px ${FONT}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, px + 46, py + 27);
+    ctx.fillText(label, px + 42, py + 25);
   };
-  drawLegendPill(W - padX - 356, y + 24, 182, "Tersedia", "#e7f6ee", "#a6d9bc", "#269f61", "#166a38");
-  drawLegendPill(W - padX - 160, y + 24, 160, "Penuh", "#fef2f2", "#fca5a5", "#dc2626", "#b91c1c");
+  drawLegendPill(W - padX - 336, y + 24, 172, "Tersedia", "#e7f6ee", "#a6d9bc", "#269f61", "#166a38");
+  drawLegendPill(W - padX - 152, y + 24, 152, "Penuh", "#fef2f2", "#fca5a5", "#dc2626", "#b91c1c");
 
-  y += monthBarH + 26;
+  y += monthBarH + 22;
 
   // 3. Main Calendar Card
   ctx.save();
   ctx.shadowColor = "rgba(31, 45, 33, 0.08)";
   ctx.shadowBlur = 24;
   ctx.shadowOffsetY = 10;
-  drawRoundedRectPath(ctx, padX, y, cardW, calH, 30);
+  drawRoundedRectPath(ctx, padX, y, cardW, calH, 28);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  drawRoundedRectPath(ctx, padX, y, cardW, calH, 30);
+  drawRoundedRectPath(ctx, padX, y, cardW, calH, 28);
   ctx.clip();
 
   ctx.fillStyle = "#f4f7f1";
@@ -1308,7 +1308,7 @@ function buildCalendarStatusCanvas() {
 
   const colW = cardW / 7;
   const weekdays = ["SEN", "SEL", "RAB", "KAM", "JUM", "SAB", "MIN"];
-  ctx.font = `800 22px ${FONT}`;
+  ctx.font = `800 21px ${FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (let c = 0; c < 7; c += 1) {
@@ -1348,7 +1348,7 @@ function buildCalendarStatusCanvas() {
 
         if (cell.isToday) {
           ctx.beginPath();
-          ctx.arc(numCenterX, numCenterY, 27, 0, Math.PI * 2);
+          ctx.arc(numCenterX, numCenterY, 26, 0, Math.PI * 2);
           ctx.fillStyle = "#335029";
           ctx.fill();
           ctx.fillStyle = "#ffffff";
@@ -1356,14 +1356,14 @@ function buildCalendarStatusCanvas() {
           ctx.fillStyle = cell.status === "full" ? "#991b1b" : "#1f2d21";
         }
 
-        ctx.font = `800 32px ${FONT}`;
+        ctx.font = `800 31px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(cell.day), numCenterX, numCenterY + 1);
 
         // Status pill
-        const pillW = Math.round(colW - 20);
-        const pillH = 38;
+        const pillW = Math.round(colW - 18);
+        const pillH = 36;
         const pillX = cellX + Math.round((colW - pillW) / 2);
         const pillY = cellY + Math.round(rowH * 0.62);
 
@@ -1376,7 +1376,7 @@ function buildCalendarStatusCanvas() {
           ctx.stroke();
 
           ctx.fillStyle = "#166a38";
-          ctx.font = `800 18.5px ${FONT}`;
+          ctx.font = `800 17.5px ${FONT}`;
           ctx.fillText("Tersedia", numCenterX, pillY + pillH / 2 + 1);
         } else if (cell.status === "full") {
           drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, 999);
@@ -1387,11 +1387,11 @@ function buildCalendarStatusCanvas() {
           ctx.stroke();
 
           ctx.fillStyle = "#b91c1c";
-          ctx.font = `800 18.5px ${FONT}`;
+          ctx.font = `800 17.5px ${FONT}`;
           ctx.fillText("Penuh", numCenterX, pillY + pillH / 2 + 1);
         } else {
           ctx.fillStyle = "#9aa79c";
-          ctx.font = `700 18px ${FONT}`;
+          ctx.font = `700 17px ${FONT}`;
           ctx.fillText("—", numCenterX, pillY + pillH / 2 + 1);
         }
       }
@@ -1421,45 +1421,14 @@ function buildCalendarStatusCanvas() {
   ctx.restore();
 
   // Outer calendar card border
-  drawRoundedRectPath(ctx, padX, y, cardW, calH, 30);
+  drawRoundedRectPath(ctx, padX, y, cardW, calH, 28);
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#d4dcd0";
   ctx.stroke();
 
-  y += calH + 30;
+  y += calH + 28;
 
-  // 4. Facilities & Tariff Summary Card
-  drawRoundedRectPath(ctx, padX, y, cardW, infoH, 28);
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#d8e2d3";
-  ctx.stroke();
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#335029";
-  ctx.font = `700 24px ${FONT}`;
-  ctx.fillText("Kamar AC  ·  Parkir Luas  ·  Kamar Mandi Dalam  ·  Bersih & Nyaman", W / 2, y + 48);
-
-  ctx.beginPath();
-  ctx.moveTo(padX + 42, y + 86);
-  ctx.lineTo(padX + cardW - 42, y + 86);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "#e7ece3";
-  ctx.stroke();
-
-  ctx.fillStyle = "#1f2d21";
-  ctx.font = `800 25px ${FONT}`;
-  ctx.fillText("Tarif: Hari biasa Rp150rb  ·  Sabtu Rp180rb  ·  3–7 malam Rp125rb/mlm", W / 2, y + 126);
-
-  ctx.fillStyle = "#657468";
-  ctx.font = `600 21px ${FONT}`;
-  ctx.fillText("Check-in mulai 13.30 WIB  ·  Check-out maksimal 12.00 WIB", W / 2, y + 168);
-
-  y += infoH + 28;
-
-  // 5. Bottom WhatsApp CTA & Official Bank Notice Card
+  // 4. Bottom WhatsApp CTA & Official Bank Notice Card (no price, HP-safe)
   const ctaGrad = ctx.createLinearGradient(padX, y, padX + cardW, y + footerH);
   ctaGrad.addColorStop(0, "#15763c");
   ctaGrad.addColorStop(1, "#1e934e");
@@ -1467,7 +1436,7 @@ function buildCalendarStatusCanvas() {
   ctx.shadowColor = "rgba(21, 118, 60, 0.24)";
   ctx.shadowBlur = 24;
   ctx.shadowOffsetY = 10;
-  drawRoundedRectPath(ctx, padX, y, cardW, footerH, 30);
+  drawRoundedRectPath(ctx, padX, y, cardW, footerH, 28);
   ctx.fillStyle = ctaGrad;
   ctx.fill();
   ctx.restore();
@@ -1475,24 +1444,24 @@ function buildCalendarStatusCanvas() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#dcfce7";
-  ctx.font = `700 24px ${FONT}`;
-  ctx.fillText("Cek Tanggal & Booking Langsung Lewat Haifa:", W / 2, y + 46);
+  ctx.font = `700 22px ${FONT}`;
+  ctx.fillText("Check-in mulai 13.30 WIB  ·  Check-out maksimal 12.00 WIB", W / 2, y + 44);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = `800 42px ${FONT}`;
-  ctx.fillText("WA 0898-0398-712", W / 2, y + 102);
+  ctx.font = `800 40px ${FONT}`;
+  ctx.fillText("WA Haifa: 0898-0398-712", W / 2, y + 98);
 
   ctx.fillStyle = "#ecfdf5";
-  ctx.font = `700 24px ${FONT}`;
-  ctx.fillText("kalenderhasa.vercel.app   ·   IG @penginapanhasa", W / 2, y + 154);
+  ctx.font = `700 23px ${FONT}`;
+  ctx.fillText("kalenderhasa.vercel.app   ·   IG @penginapanhasa", W / 2, y + 150);
 
-  const noticeW = 720;
-  drawRoundedRectPath(ctx, (W - noticeW) / 2, y + 188, noticeW, 42, 999);
+  const noticeW = 760;
+  drawRoundedRectPath(ctx, (W - noticeW) / 2, y + 186, noticeW, 40, 999);
   ctx.fillStyle = "rgba(15, 76, 39, 0.55)";
   ctx.fill();
   ctx.fillStyle = "#fef9c3";
-  ctx.font = `700 20px ${FONT}`;
-  ctx.fillText("Rekening resmi Penginapan Hasa hanya Bank BRI a.n. Arief Yuandi", W / 2, y + 210);
+  ctx.font = `700 19.5px ${FONT}`;
+  ctx.fillText("Rekening resmi Penginapan Hasa hanya Bank BRI a.n. Arief Yuandi", W / 2, y + 207);
 
   const monthNum = String(month + 1).padStart(2, "0");
   return {

@@ -2328,8 +2328,8 @@ h1 {
   .day-range-tag { padding: 2px 5px; font-size: 8.8px; }
   .calendar-legend-item { padding: 4px 10px; font-size: 11.5px; }
   .calendar-legend-item .day-badge-dot { display: block; width: 6px; height: 6px; }
-  .calendar-share-bar { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin-top: 10px; }
-  .calendar-status-wa-button, .calendar-download-button { min-height: 44px; font-size: 12.5px; padding: 0 12px; }
+  .calendar-share-bar { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+  .calendar-status-wa-button, .calendar-download-button { width: 100%; min-height: 46px; font-size: 13.5px; padding: 0 14px; }
   .calendar-share-status { text-align: left; }
 
   .location-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
