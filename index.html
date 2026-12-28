@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=69" />
+    <link rel="stylesheet" href="./styles.css?v=70" />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
@@ -28,7 +28,7 @@
       crossorigin="anonymous"
       defer
     ></script>
-    <script src="./app.js?v=64" defer></script>
+    <script src="./app.js?v=65" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -204,6 +204,23 @@
                 </div>
                 <div class="calendar-grid" id="calendar-grid" aria-live="polite"></div>
               </div>
+
+              <div class="calendar-share-bar">
+                <button class="calendar-status-wa-button" id="share-calendar-status-button" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" stroke-dasharray="16 5"></circle>
+                    <path d="M12 8v8M8 12h8"></path>
+                  </svg>
+                  <span>Buat Status WA Kalender</span>
+                </button>
+                <button class="calendar-download-button" id="download-calendar-status-button" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"></path>
+                  </svg>
+                  <span>Simpan gambar</span>
+                </button>
+              </div>
+              <p class="calendar-share-status" id="share-calendar-status-note" role="status" aria-live="polite" hidden></p>
 
               <div class="calendar-booking-panel" id="cek-harga" aria-labelledby="booking-title">
                 <div class="calendar-booking-header">
