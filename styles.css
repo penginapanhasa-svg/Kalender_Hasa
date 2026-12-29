@@ -899,94 +899,6 @@ h1 {
   transition: box-shadow .25s ease, border-color .25s ease;
 }
 
-.calendar-share-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.calendar-status-wa-button {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 15px;
-  border: 1px solid #136c37;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #1d904c 0%, #15763c 100%);
-  box-shadow: 0 5px 14px rgba(21, 118, 60, 0.2);
-  color: #ffffff;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: transform .15s ease, background .15s ease, box-shadow .15s ease;
-}
-
-.calendar-status-wa-button:hover {
-  transform: translateY(-1px);
-  background: linear-gradient(180deg, #198143 0%, #116834 100%);
-  box-shadow: 0 7px 18px rgba(21, 118, 60, 0.26);
-}
-
-.calendar-status-wa-button:focus-visible,
-.calendar-download-button:focus-visible {
-  outline: 2px solid var(--terracotta);
-  outline-offset: 2px;
-}
-
-.calendar-status-wa-button:disabled,
-.calendar-download-button:disabled {
-  cursor: wait;
-  opacity: .7;
-}
-
-.calendar-status-wa-button svg,
-.calendar-download-button svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-}
-
-.calendar-download-button {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 13px;
-  border: 1px solid var(--olive-border);
-  border-radius: 10px;
-  background: var(--olive-soft);
-  color: var(--olive-deep);
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: transform .15s ease, background .15s ease, border-color .15s ease;
-}
-
-.calendar-download-button:hover {
-  transform: translateY(-1px);
-  border-color: var(--olive);
-  background: #e1eedb;
-}
-
-.calendar-share-status {
-  margin-top: 8px;
-  color: var(--available-text);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.45;
-  text-align: right;
-}
-
-.calendar-share-status[hidden] { display: none; }
-
 .calendar-guide-tooltip {
   position: relative;
   display: flex;
@@ -2328,9 +2240,6 @@ h1 {
   .day-range-tag { padding: 2px 5px; font-size: 8.8px; }
   .calendar-legend-item { padding: 4px 10px; font-size: 11.5px; }
   .calendar-legend-item .day-badge-dot { display: block; width: 6px; height: 6px; }
-  .calendar-share-bar { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
-  .calendar-status-wa-button, .calendar-download-button { width: 100%; min-height: 46px; font-size: 13.5px; padding: 0 14px; }
-  .calendar-share-status { text-align: left; }
 
   .location-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .location-heading-actions { width: 100%; flex-direction: column; }

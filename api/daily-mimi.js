@@ -10,7 +10,42 @@ const DEFAULT_ADMIN_PHONE = "6285787387758";
 const DAILY_LOCK_TTL_SECONDS = 72000;
 
 function normalizePhone(raw) {
-  return String(raw || "").replace(/\D/g, "");
+  return String(raw || "").split("@")[0].replace(/\D/g, "");
+}
+
+function formatLocalIndonesianPhone(rawPhone) {
+  const digits = normalizePhone(rawPhone);
+  if (!digits) return "";
+  if (digits.startsWith("62")) return `0${digits.slice(2)}`;
+  if (digits.startsWith("0")) return digits;
+  return digits;
+}
+
+function extractCheckInGuests(bookings, targetDateKey) {
+  const seen = new Set();
+  const guests = [];
+  for (const item of bookings || []) {
+    if (!item || item.checkInKey !== targetDateKey) continue;
+    const room = String(item.room || "").trim();
+    const guestName = String(item.guestName || "").trim();
+    const guestPhone = formatLocalIndonesianPhone(item.guestPhone);
+    const dedupKey = `${room}|${guestName.toLowerCase()}|${guestPhone}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    guests.push({ room, guestName, guestPhone });
+  }
+  return guests;
+}
+
+function buildCheckInContactLines(checkInGuests = []) {
+  if (!checkInGuests || checkInGuests.length === 0) return [];
+  const lines = ["*Nomor HP tamu check-in hari ini:*"];
+  for (const guest of checkInGuests) {
+    const namePart = guest.guestName ? ` (${guest.guestName})` : "";
+    const phonePart = guest.guestPhone ? `*${guest.guestPhone}*` : "belum tercatat di data tamu";
+    lines.push(`• Kamar *${guest.room}*${namePart}: ${phonePart}`);
+  }
+  return lines;
 }
 
 function getRedisConfig() {
@@ -73,10 +108,11 @@ function formatRoomNames(rooms) {
   return `kedua kamar (*${rooms[0]} dan ${rooms[1]}*)`;
 }
 
-function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = []) {
+function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = [], checkInGuests = []) {
   const todayLabel = formatBookingDate(todayKey);
   const hasCheckOut = checkoutRooms.length > 0;
   const hasCheckIn = checkInRooms.length > 0;
+  const contactLines = hasCheckIn ? buildCheckInContactLines(checkInGuests) : [];
 
   if (!hasCheckOut && !hasCheckIn) {
     return [
@@ -94,6 +130,9 @@ function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = []) {
   if (hasCheckOut && hasCheckIn) {
     lines.push(`• Check-out hari ini: kamar ${formatRoomNames(checkoutRooms)}.`);
     lines.push(`• Check-in hari ini: ada tamu masuk di kamar ${formatRoomNames(checkInRooms)}, jadi mohon Kak Mimi bersiap-siap ya.`);
+    if (contactLines.length > 0) {
+      lines.push(...contactLines);
+    }
     lines.push("Tolong disiapkan kamarnya, jangan lupa cek air dan pastikan WC dalam kondisi bersih. Terima kasih banyak 🙏");
     return lines.join("\n");
   }
@@ -105,6 +144,9 @@ function buildMimiMessage(todayKey, checkoutRooms, checkInRooms = []) {
   }
 
   lines.push(`Hari ini tidak ada yang check-out, namun ada tamu yang akan check-in di kamar ${formatRoomNames(checkInRooms)}.`);
+  if (contactLines.length > 0) {
+    lines.push(...contactLines);
+  }
   lines.push("Mohon Kak Mimi bersiap-siap dan tolong pastikan kamarnya sudah siap menyambut tamu (cek air serta pastikan WC dalam kondisi bersih). Terima kasih banyak 🙏");
   return lines.join("\n");
 }
@@ -153,7 +195,7 @@ module.exports = async function handler(request, response) {
 
   let lockAcquired = false;
   try {
-    const snapshot = await fetchDatabaseSnapshot();
+    const snapshot = await fetchDatabaseSnapshot({ includeGuests: true });
     const todayRecord = snapshot.recordMap.get(todayKey);
     const checkoutRooms = todayRecord && Array.isArray(todayRecord.checkoutRooms)
       ? todayRecord.checkoutRooms
@@ -161,7 +203,8 @@ module.exports = async function handler(request, response) {
     const checkInRooms = todayRecord && Array.isArray(todayRecord.checkInRooms)
       ? todayRecord.checkInRooms
       : [];
-    const message = buildMimiMessage(todayKey, checkoutRooms, checkInRooms);
+    const checkInGuests = extractCheckInGuests(snapshot.bookings, todayKey);
+    const message = buildMimiMessage(todayKey, checkoutRooms, checkInRooms, checkInGuests);
 
     if (isPreview) {
       return response.status(200).json({
@@ -172,6 +215,7 @@ module.exports = async function handler(request, response) {
         target: mimiPhone,
         checkout_rooms: checkoutRooms,
         checkin_rooms: checkInRooms,
+        checkin_guests: checkInGuests,
         message,
       });
     }
@@ -197,6 +241,7 @@ module.exports = async function handler(request, response) {
       target: mimiPhone,
       checkout_rooms: checkoutRooms,
       checkin_rooms: checkInRooms,
+      checkin_guests: checkInGuests,
       message,
     });
   } catch (error) {

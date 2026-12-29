@@ -1693,7 +1693,7 @@ function buildQuickStaffScheduleSection(todayKey, recordMap) {
   };
   return [
     "",
-    "Ringkasan jadwal langsung (sudah akurat, untuk hari ini & besok boleh langsung dijawab tanpa panggil tool tambahan; untuk tanggal lain tetap panggil `cek_jadwal_checkin_checkout`):",
+    "Ringkasan jadwal langsung (untuk status kamar cepat hari ini & besok; jika ada tamu check-in dan staf/admin menanyakan jadwal check-in atau nomor HP tamu, panggil `cek_jadwal_checkin_checkout` agar nama & nomor HP tamu check-in juga ikut ditampilkan):",
     describeDay("Hari ini", todayKey),
     describeDay("Besok", tomorrowKey),
   ].join("\n");
@@ -1799,7 +1799,7 @@ function buildSystemInstruction(
         : "- Sapa dengan ramah dan penuh hormat sebagai *Kak Mimi* (tanpa salam keagamaan).",
       "- JANGAN memperkenalkan diri lagi sebagai robot/asisten Penginapan Hasa (Kak Mimi dan tim staf sudah mengenal Haifa); langsung ke inti pesan.",
       "- Khusus untuk tim staf internal, kamu DIIZINKAN dan BOLEH menyebutkan nama kamar spesifik (*Almaheera* dan *Deenaya*), status kosong/terisi tiap kamar, serta jadwal *check-in* dan *check-out*.",
-      "- Setiap kali staf bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat. Jika menanyakan ketersediaan atau harga tanggal tertentu, gunakan `cek_kamar_dan_harga` atau `cek_tanggal_tersedia`.",
+      "- Setiap kali staf bertanya tentang kamar yang check-in atau check-out (misal: 'hari ini siapa/kamar apa yang cek out?', 'ada cek in hari ini?', 'nomor hp tamu yang cek in hari ini?', 'besok ada cek out?'), SELALU panggil tool `cek_jadwal_checkin_checkout` terlebih dahulu agar data akurat. Jika ada tamu yang check-in, SELALU sertakan *nama dan nomor HP tamu yang check-in* (`checkin_guests`) agar Kak Mimi mudah berkoordinasi. Jika menanyakan ketersediaan atau harga tanggal tertentu, gunakan `cek_kamar_dan_harga` atau `cek_tanggal_tersedia`.",
       "- Saat menyampaikan kamar yang perlu disiapkan, gunakan bahasa sopan *siapkan kamar* (JANGAN pernah gunakan kata 'bersihkan kamar'), dan jika hari ini ada kamar yang check-in, sampaikan secara ramah agar tim *bersiap-siap* menyambut tamu serta tetap cek air dan memastikan WC dalam kondisi bersih.",
       "- Jika staf membalas singkat seperti 'iya', 'baik', 'oke', 'siap', atau 'oke haifa', jawab ramah dan ringkas: *Oke Kak, semangat ya! Tetap cek air dan kebersihan WC ya 🙏*",
       "- JANGAN menanyakan kepada Kak Mimi apakah kamar sudah selesai disiapkan/dibersihkan; ke Kak Mimi cukup informasikan jadwal kamar check-in dan check-out saja.",
@@ -2170,11 +2170,38 @@ async function executeToolCall(call, context) {
       ? ROOM_NAMES.filter((room) => Boolean(record.rooms[room]))
       : [];
     const vacantRooms = ROOM_NAMES.filter((room) => !occupiedRooms.includes(room));
+    let checkinGuests = [];
+    if (checkinRooms.length > 0) {
+      try {
+        const guestSnapshot = await fetchDatabaseSnapshot({ includeGuests: true });
+        const seen = new Set();
+        for (const item of guestSnapshot.bookings || []) {
+          if (!item || item.checkInKey !== targetDate) continue;
+          const room = String(item.room || "").trim();
+          const guestName = String(item.guestName || "").trim();
+          const rawDigits = normalizePhone(item.guestPhone);
+          const localPhone = rawDigits
+            ? (rawDigits.startsWith("62") ? `0${rawDigits.slice(2)}` : rawDigits)
+            : "";
+          const key = `${room}|${guestName.toLowerCase()}|${localPhone}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          checkinGuests.push({
+            room,
+            guest_name: guestName || "(Nama belum tercatat)",
+            guest_phone: localPhone || "(Nomor HP belum tercatat)",
+          });
+        }
+      } catch (err) {
+        console.error("Gagal mengambil kontak tamu check-in:", err.message);
+      }
+    }
     return {
       ok: true,
       date: targetDate,
       date_label: formatBookingDate(targetDate),
       checkin_rooms: checkinRooms,
+      checkin_guests: checkinGuests,
       checkout_rooms: checkoutRooms,
       occupied_rooms: occupiedRooms,
       vacant_rooms: vacantRooms,
